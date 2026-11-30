@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Easement: Pin and Cite Municipal Codes",
+  "short_name": "Easement",
+  "version": "0.1.0",
+  "version_name": "0.1.0-dev",
+  "description": "Pin code sections side by side, copy clean citations, and export zoning tables to Excel, Markdown or CSV on Municode and eCode360.",
+  "minimum_chrome_version": "130",
+  "homepage_url": "https://dabloonery.com",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage", "unlimitedStorage", "contextMenus", "clipboardWrite"],
+  "host_permissions": [
+    "https://library.municode.com/*",
+    "https://ecode360.com/*",
+    "https://*.ecode360.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://library.municode.com/*",
+        "https://ecode360.com/*",
+        "https://*.ecode360.com/*"
+      ],
+      "js": [
+        "lib/core.js",
+        "lib/panels.js",
+        "content/dom.js",
+        "content/adapters.js",
+        "content/ui.js",
+        "content/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["styles/*", "fonts/*"],
+      "use_dynamic_url": true,
+      "matches": [
+        "https://library.municode.com/*",
+        "https://ecode360.com/*",
+        "https://*.ecode360.com/*"
+      ]
+    }
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Easement"
+  },
+  "commands": {
+    "toggle-pins": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Open or close your pins"
+    }
+  }
+}

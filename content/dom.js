@@ -1,0 +1,140 @@
+// Reading the page: table cells, readable text, and a safe copy of a section's markup.
+// Runs in the content script. Pure logic lives in lib/core.js.
+(function (root) {
+  "use strict";
+  const MCW = (root.MCW = root.MCW || {});
+  const { clean } = MCW;
+
+  // Text of a node with footnote markers kept as [n], so "CH<sup>12</sup>" never becomes "CH12".
+  function cellText(node) {
+    let out = "";
+    const walk = (n) => {
+      if (n.nodeType === 3) { out += n.nodeValue; return; }
+      if (n.nodeType !== 1) return;
+      const tag = n.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "BUTTON" || isHidden(n)) return;
+      if (tag === "BR") { out += " "; return; }
+      if (tag === "SUP") { const t = clean(n.textContent); if (t) out += ` [${t}]`; return; }
+      for (const c of n.childNodes) walk(c);
+      if (/^(P|DIV|LI)$/.test(tag)) out += " ";
+    };
+    walk(node);
+    return clean(out);
+  }
+
+  function isHidden(el) {
+    return el.hidden || el.getAttribute?.("aria-hidden") === "true" || el.classList?.contains("sr-only")
+      || el.classList?.contains("visually-hidden") || el.classList?.contains("mcw-host");
+  }
+
+  // <table> -> rows of { text, colspan, rowspan, header } for MCW.normalizeTable.
+  function readTableCells(table) {
+    const rows = [];
+    for (const tr of table.rows) {
+      if (tr.closest("table") !== table) continue; // skip rows of nested tables
+      rows.push([...tr.cells].map((cell) => ({
+        text: cellText(cell),
+        colspan: cell.colSpan || 1,
+        rowspan: cell.rowSpan || 1,
+        header: cell.tagName === "TH",
+      })));
+    }
+    return rows;
+  }
+
+  function readTable(table) {
+    const t = MCW.normalizeTable(readTableCells(table));
+    const cap = table.caption ? cellText(table.caption) : "";
+    if (cap) t.caption.unshift(cap);
+    return t;
+  }
+
+  // ---- Readable text, one paragraph per block ------------------------------------
+  const BLOCK = /^(P|DIV|LI|H[1-6]|TABLE|TR|UL|OL|BLOCKQUOTE|SECTION|ARTICLE|PRE|DL|DT|DD)$/;
+  // "(A)", "1.", "(iv)" on their own: Municode puts the marker and the text in separate blocks.
+  const MARKER = /^\(?[A-Za-z0-9]{1,5}[.)]$/;
+
+  function readableText(rootEl, skip = []) {
+    const paras = [];
+    let buf = "";
+    const flush = () => { const t = clean(buf); if (t) paras.push(t); buf = ""; };
+    const walk = (n) => {
+      if (n.nodeType === 3) { buf += n.nodeValue; return; }
+      if (n.nodeType !== 1 || isHidden(n)) return;
+      if (/^(SCRIPT|STYLE|BUTTON|SVG|INPUT|SELECT|TEXTAREA|NOSCRIPT)$/i.test(n.tagName)) return;
+      if (skip.some((s) => n.matches?.(s))) return;
+      if (n.tagName === "TABLE") {
+        flush();
+        const t = readTable(n);
+        paras.push(MCW.tableToMarkdown(t));
+        return;
+      }
+      if (n.tagName === "BR") { buf += " "; return; }
+      if (n.tagName === "SUP") { const t = clean(n.textContent); if (t) buf += `[${t}]`; return; }
+      const block = BLOCK.test(n.tagName);
+      if (block) flush();
+      for (const c of n.childNodes) walk(c);
+      if (block) flush();
+    };
+    walk(rootEl);
+    // Join lone markers with the paragraph after them.
+    const out = [];
+    for (let i = 0; i < paras.length; i += 1) {
+      if (MARKER.test(paras[i]) && i + 1 < paras.length) { out.push(`${paras[i]} ${paras[i + 1]}`); i += 1; }
+      else out.push(paras[i]);
+    }
+    return out.join("\n\n");
+  }
+
+  // ---- Safe markup -----------------------------------------------------------------
+  // Rebuilds a section from an allow-list of tags with no attributes except table spans.
+  // Used both when pinning (to store) and when showing a pin (in case storage was edited).
+  const KEEP = new Set(["P", "OL", "UL", "LI", "TABLE", "THEAD", "TBODY", "TFOOT", "TR", "TH", "TD", "CAPTION",
+    "SUP", "SUB", "BR", "B", "STRONG", "I", "EM", "U", "BLOCKQUOTE", "DL", "DT", "DD", "PRE"]);
+  const AS_PARA = new Set(["DIV", "H1", "H2", "H3", "H4", "H5", "H6", "SECTION", "ARTICLE", "HEADER", "FOOTER"]);
+  const DROP = new Set(["SCRIPT", "STYLE", "BUTTON", "SVG", "INPUT", "SELECT", "TEXTAREA", "NOSCRIPT", "IFRAME",
+    "OBJECT", "EMBED", "IMG", "VIDEO", "AUDIO", "CANVAS", "FORM", "TEMPLATE", "LINK", "META"]);
+
+  function sanitizeInto(src, dest, doc, skip = []) {
+    for (const n of src.childNodes) {
+      if (n.nodeType === 3) { dest.append(doc.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.tagName.toUpperCase();
+      if (DROP.has(tag) || isHidden(n) || skip.some((s) => n.matches?.(s))) continue;
+      let out = null;
+      if (KEEP.has(tag)) out = doc.createElement(tag.toLowerCase());
+      else if (AS_PARA.has(tag)) out = doc.createElement(hasBlockChild(n) ? "div" : "p");
+      if (out && (tag === "TD" || tag === "TH")) {
+        const cs = Math.min(1000, parseInt(n.getAttribute("colspan"), 10) || 1);
+        const rs = Math.min(1000, parseInt(n.getAttribute("rowspan"), 10) || 1);
+        if (cs > 1) out.setAttribute("colspan", String(cs));
+        if (rs > 1) out.setAttribute("rowspan", String(rs));
+      }
+      sanitizeInto(n, out || dest, doc, skip);
+      if (out) dest.append(out);
+    }
+  }
+  function hasBlockChild(el) {
+    for (const c of el.children) if (BLOCK.test(c.tagName) || AS_PARA.has(c.tagName)) return true;
+    return false;
+  }
+
+  // Returns a sanitized HTML string for storage.
+  function safeHtml(src, skip = []) {
+    const doc = document.implementation.createHTMLDocument("");
+    const box = doc.createElement("div");
+    sanitizeInto(src, box, doc, skip);
+    return box.innerHTML.replace(/\s{2,}/g, " ").trim();
+  }
+
+  // Turns stored HTML back into nodes for `doc`, sanitizing again on the way.
+  function safeFragment(html, doc = document) {
+    const parsed = new DOMParser().parseFromString(`<div>${html || ""}</div>`, "text/html");
+    const frag = doc.createDocumentFragment();
+    const box = parsed.body.firstElementChild;
+    if (box) sanitizeInto(box, frag, doc);
+    return frag;
+  }
+
+  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment });
+})(globalThis);

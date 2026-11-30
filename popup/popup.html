@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <title>Easement</title>
+  <link rel="stylesheet" href="../styles/fonts.css">
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="../styles/components.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="db-topbar">
+    <div class="db-brand">
+      <span id="mark"></span>
+      <h1>Easement</h1>
+    </div>
+    <nav class="db-actions" aria-label="Main actions">
+      <button class="db-btn db-btn--icon" type="button" id="open-about" aria-label="About" title="About"></button>
+      <button class="db-btn db-btn--icon" type="button" id="open-settings" aria-label="Settings" title="Settings"></button>
+    </nav>
+  </header>
+
+  <main class="pop">
+    <section id="on-site" hidden>
+      <p class="db-status" role="status"><span class="db-led db-led--ok"></span><span id="site-name">Ready on this page</span></p>
+      <button class="db-btn db-btn--primary" type="button" id="toggle">Open your pins</button>
+      <p class="db-meta">Shortcut: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></p>
+    </section>
+    <section id="off-site" class="db-empty" hidden>
+      <span class="db-label" aria-hidden="true">Not a code page</span>
+      <strong>Works on Municode and eCode360.</strong>
+      <span>Open a city or county code there, and Pin and Cite buttons appear next to each section.</span>
+    </section>
+    <p class="db-soft" id="pin-count"></p>
+  </main>
+
+  <!-- Settings and About are views that take the place of the main one, not modal dialogs:
+       Chrome sizes a popup to its page (600 px at most), and a dialog doesn't make the page taller. -->
+  <section class="view" id="settings" hidden aria-labelledby="settings-title">
+    <div class="view-head">
+      <button class="db-btn db-btn--icon" type="button" data-back aria-label="Back"></button>
+      <h2 id="settings-title" tabindex="-1">Settings</h2>
+    </div>
+    <div id="settings-body"></div>
+  </section>
+  <section class="view" id="about" hidden aria-labelledby="about-title">
+    <div class="view-head">
+      <button class="db-btn db-btn--icon" type="button" data-back aria-label="Back"></button>
+      <h2 id="about-title" tabindex="-1">About</h2>
+    </div>
+    <div id="about-body"></div>
+  </section>
+
+  <script src="../lib/core.js"></script>
+  <script src="../lib/panels.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

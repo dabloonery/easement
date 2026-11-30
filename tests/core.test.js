@@ -1,0 +1,194 @@
+// Unit tests for lib/core.js. Run with: deno task test
+import "../lib/core.js";
+import { assertEquals, assert } from "./assert.js";
+
+const MCW = globalThis.MCW;
+const C = (text, o = {}) => ({ text, colspan: 1, rowspan: 1, header: false, ...o });
+const H = (text, o = {}) => C(text, { header: true, ...o });
+
+Deno.test("section labels split into number and heading", () => {
+  assertEquals(MCW.parseSectionLabel("§ 25-2-32 - ZONING DISTRICTS AND MAP CODES."), { number: "§ 25-2-32", heading: "ZONING DISTRICTS AND MAP CODES" });
+  assertEquals(MCW.parseSectionLabel("Sec. 30-142. Setbacks."), { number: "Sec. 30-142", heading: "Setbacks" });
+  assertEquals(MCW.parseSectionLabel("§ 57-2 Scope."), { number: "§ 57-2", heading: "Scope" });
+  assertEquals(MCW.parseSectionLabel("ARTICLE 2. - ZONING DISTRICTS."), { number: "ARTICLE 2", heading: "ZONING DISTRICTS" });
+  assertEquals(MCW.parseSectionLabel("Definitions."), { number: "", heading: "Definitions" });
+});
+
+Deno.test("Municode use table: title and key rows become the caption, group rows stay in column one", () => {
+  // Shape copied from Austin, TX LDC § 25-2-491 (trimmed to 4 columns).
+  const t = MCW.normalizeTable([
+    [H("ZONING USE SUMMARY TABLE (LAND DEVELOPMENT CODE)", { colspan: 4 })],
+    [H("P = Permitted Use C = Conditional Use Permit — = Not permitted", { colspan: 4 })],
+    [H(""), H("LA"), H("RR"), H("SF-1")],
+    [C("RESIDENTIAL USES", { colspan: 4 })],
+    [C("Bed & Breakfast (Group 1)"), C("—"), C("—"), C("P")],
+  ]);
+  assertEquals(t.caption, ["ZONING USE SUMMARY TABLE (LAND DEVELOPMENT CODE)", "P = Permitted Use C = Conditional Use Permit — = Not permitted"]);
+  assertEquals(t.headers, ["", "LA", "RR", "SF-1"]);
+  assertEquals(t.rows, [["RESIDENTIAL USES", "", "", ""], ["Bed & Breakfast (Group 1)", "—", "—", "P"]]);
+});
+
+Deno.test("tables without <th> use the first row as headers", () => {
+  // Austin § 25-2-492 site development table: all <td>, footnotes already turned into [n].
+  const t = MCW.normalizeTable([
+    [C(""), C("LA"), C("CH [12]")],
+    [C("MINIMUM LOT SIZE (square feet):"), C("43,560"), C("[4]")],
+  ]);
+  assertEquals(t.headers, ["", "LA", "CH [12]"]);
+  assertEquals(t.rows, [["MINIMUM LOT SIZE (square feet):", "43,560", "[4]"]]);
+});
+
+Deno.test("colspan and rowspan expand so columns never shift", () => {
+  const t = MCW.normalizeTable([
+    [H("District", { rowspan: 2 }), H("Setbacks (ft)", { colspan: 2 }), H("Height", { rowspan: 2 })],
+    [H("Front"), H("Side")],
+    [C("R-1", { rowspan: 2 }), C("25"), C("10"), C("35")],
+    [C("20"), C("5"), C("30")],
+  ]);
+  assertEquals(t.headers, ["District", "Setbacks (ft) / Front", "Setbacks (ft) / Side", "Height"]);
+  assertEquals(t.rows, [["R-1", "25", "10", "35"], ["R-1", "20", "5", "30"]]);
+});
+
+Deno.test("ragged rows are padded", () => {
+  const t = MCW.normalizeTable([[H("A"), H("B"), H("C")], [C("1")]]);
+  assertEquals(t.rows, [["1", "", ""]]);
+});
+
+Deno.test("empty table", () => {
+  assertEquals(MCW.normalizeTable([]), { caption: [], headers: [], rows: [] });
+});
+
+Deno.test("Markdown escapes pipes and keeps the caption", () => {
+  const md = MCW.tableToMarkdown({ caption: ["Table 1"], headers: ["Use", "R-1"], rows: [["A|B", ""]] });
+  assertEquals(md, "**Table 1**\n\n| Use | R-1 |\n| --- | --- |\n| A\\|B |   |");
+});
+
+Deno.test("CSV follows RFC 4180", () => {
+  const csv = MCW.tableToCSV({ caption: [], headers: ["Use", "Note"], rows: [['Say "hi"', "a,b"], ["line\nbreak", "x"]] });
+  assertEquals(csv, 'Use,Note\r\n"Say ""hi""","a,b"\r\n"line\nbreak",x\r\n');
+});
+
+Deno.test("TSV flattens tabs and newlines", () => {
+  assertEquals(MCW.tableToTSV({ caption: [], headers: ["A", "B"], rows: [["1\t2", "3\n4"]] }), "A\tB\n1 2\t3 4");
+});
+
+Deno.test("jurisdictions drop 'Town of' and find the state", () => {
+  assertEquals(MCW.splitJurisdiction("Town of East Greenbush, NY"), { place: "East Greenbush", state: "NY" });
+  assertEquals(MCW.splitJurisdiction("Austin, TX"), { place: "Austin", state: "TX" });
+  assertEquals(MCW.splitJurisdiction("Township of Lower Merion, PA"), { place: "Lower Merion Township", state: "PA" });
+  assertEquals(MCW.splitJurisdiction("Bernalillo County, New Mexico"), { place: "Bernalillo County", state: "NM" });
+  assertEquals(MCW.splitJurisdiction("Somewhere"), { place: "Somewhere", state: "" });
+});
+
+const austin = {
+  jurisdiction: "Austin, TX", codeTitle: "Land Development Code", number: "§ 25-2-492",
+  heading: "SITE DEVELOPMENT REGULATIONS", url: "https://library.municode.com/x", version: "AUG 27, 2026",
+};
+
+Deno.test("plain citation", () => {
+  assertEquals(MCW.formatCitation(austin, "plain"), "Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS. https://library.municode.com/x");
+  assertEquals(MCW.formatCitation(austin, "plain", { includeLink: false }), "Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS.");
+});
+
+Deno.test("Bluebook-style citation uses T10 state abbreviations and the code's year", () => {
+  assertEquals(MCW.formatCitation(austin, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-492 (2026).");
+  const eg = { jurisdiction: "Town of East Greenbush, NY", codeTitle: "Code", number: "§ 57-2", heading: "Scope", url: "" };
+  assertEquals(MCW.formatCitation(eg, "bluebook", { now: new Date("2027-03-01") }), "East Greenbush, N.Y., Code § 57-2 (2027).");
+});
+
+Deno.test("Sec. numbers become §", () => {
+  assertEquals(MCW.sectionMark("Sec. 30-142"), "§ 30-142");
+  assertEquals(MCW.sectionMark("30-142"), "§ 30-142");
+  assertEquals(MCW.sectionMark("ARTICLE 2"), "ARTICLE 2");
+});
+
+Deno.test("Markdown citation with a quote", () => {
+  assertEquals(MCW.formatCitation(austin, "markdown", { quote: "Minimum lot size" }),
+    "> Minimum lot size\n>\n> [Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS](https://library.municode.com/x)");
+});
+
+Deno.test("quoted plain citation", () => {
+  assertEquals(MCW.formatCitation(austin, "plain", { quote: "  Minimum \n lot ", includeLink: false }),
+    '"Minimum lot" (Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS).');
+});
+
+const join = (runs, op) => runs.filter((r) => r.op === op).map((r) => r.text).join("|");
+const rebuild = (runs, side) => runs.filter((r) => r.op === "eq" || r.op === side).map((r) => r.text).join("");
+
+Deno.test("word diff finds changed words and rebuilds both sides", () => {
+  const a = "The minimum front setback is 25 feet in R-1.";
+  const b = "The minimum front setback is 20 feet in R-2.";
+  const runs = MCW.diffWords(a, b);
+  assertEquals(rebuild(runs, "del"), a);
+  assertEquals(rebuild(runs, "add"), b);
+  assertEquals(join(runs, "del"), "25|R-1.");
+  assertEquals(join(runs, "add"), "20|R-2.");
+  assertEquals(MCW.diffStats(runs), { added: 2, removed: 2, same: 7 });
+});
+
+Deno.test("word diff edge cases", () => {
+  assertEquals(MCW.diffWords("", ""), []);
+  assertEquals(MCW.diffWords("same text", "same text"), [{ op: "eq", text: "same text" }]);
+  assertEquals(MCW.diffWords("", "new"), [{ op: "add", text: "new" }]);
+  assertEquals(MCW.diffWords("old", ""), [{ op: "del", text: "old" }]);
+});
+
+Deno.test("word diff gives up past the edit limit instead of eating memory", () => {
+  const a = Array.from({ length: 400 }, (_, i) => `a${i}`).join(" ");
+  const b = Array.from({ length: 400 }, (_, i) => `b${i}`).join(" ");
+  assertEquals(MCW.diffWords(a, b, 100), null);
+});
+
+Deno.test("word diff on long, similar sections", () => {
+  const words = Array.from({ length: 5000 }, (_, i) => `w${i % 97}`);
+  const a = words.join(" ");
+  const changed = [...words];
+  changed[1000] = "CHANGED";
+  changed.splice(3000, 1);
+  const runs = MCW.diffWords(a, changed.join(" "));
+  assert(runs);
+  assertEquals(rebuild(runs, "del"), a);
+  assertEquals(rebuild(runs, "add"), changed.join(" "));
+});
+
+Deno.test("file names are safe", () => {
+  assertEquals(MCW.safeFilename("Austin, TX", "§ 25-2-492", "table 1"), "Austin-TX_sec-25-2-492_table-1");
+  assertEquals(MCW.safeFilename("", "/"), "table");
+});
+
+Deno.test("pins export as one Markdown document", () => {
+  const md = MCW.pinsToMarkdown([{ ...austin, text: "First para.\n\nSecond para." }], "plain");
+  assert(md.startsWith("# Pinned code sections\n\n## § 25-2-492 SITE DEVELOPMENT REGULATIONS\n"));
+  assert(md.includes("*Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS.*"));
+  assert(md.includes("Source: <https://library.municode.com/x>"));
+  assert(md.endsWith("First para.\n\nSecond para.\n"));
+});
+
+Deno.test("eCode360 lists drawn as tables have no header and lose empty indent columns", () => {
+  // East Greenbush § 57-6 district list and § 57-10 lot dimensions (live, 2026-11-24).
+  const list = MCW.normalizeTable([[C("A-R"), C("Agriculture-Residential District")], [C("R-1"), C("Residential District")]]);
+  assertEquals(list.headers, ["", ""]);
+  assertEquals(list.rows, [["A-R", "Agriculture-Residential District"], ["R-1", "Residential District"]]);
+  const dims = MCW.normalizeTable([
+    [H("Minimum Lot Dimensions", { colspan: 3 })],
+    [C(""), C("Area"), C("5 acres")],
+    [C(""), C("Width (feet)"), C("400")],
+    [C("Maximum lot coverage", { colspan: 2 }), C("10%")],
+  ]);
+  assertEquals(dims.caption, ["Minimum Lot Dimensions"]);
+  assertEquals(dims.headers, ["", "", ""]);
+  assertEquals(dims.rows, [["", "Area", "5 acres"], ["", "Width (feet)", "400"], ["Maximum lot coverage", "", "10%"]]);
+});
+
+Deno.test("CSV cells that would run as formulas are defused; numbers are not", () => {
+  const csv = MCW.tableToCSV({ caption: [], headers: ["a", "b", "c", "d", "e", "f"], rows: [["=HYPERLINK(\"x\")", "@SUM(A1)", "+A1", "-5", "+10%", "-"]] });
+  assertEquals(csv.split("\r\n")[1], `"'=HYPERLINK(""x"")",'@SUM(A1),'+A1,-5,+10%,-`);
+});
+
+Deno.test("only https links survive safeUrl", () => {
+  assertEquals(MCW.safeUrl("https://ecode360.com/38968842"), "https://ecode360.com/38968842");
+  assertEquals(MCW.safeUrl("javascript:alert(1)"), "");
+  assertEquals(MCW.safeUrl("http://example.com/"), "");
+  assertEquals(MCW.safeUrl(undefined), "");
+  assert(!MCW.pinsToMarkdown([{ number: "1", heading: "x", url: "javascript:alert(1)", text: "t" }]).includes("javascript:"));
+});
