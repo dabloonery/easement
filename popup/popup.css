@@ -9,7 +9,7 @@ body { width: 340px; }
 .db-btn--ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-soft); }
 .db-btn--ghost:hover { color: var(--ink); background: var(--raised-hover); }
 /* Recent pins: a citation away, wherever you're writing. */
-.pop > .pop-recent { display: block; justify-self: stretch; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md); }
+.pop > .pop-recent { display: block; justify-self: stretch; justify-items: stretch; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md); }
 .pop-recent-head { display: flex; justify-content: space-between; align-items: baseline; padding: 6px var(--space-3); border-bottom: 1px solid var(--rule); }
 .pop-recent-head h2 { font: 500 var(--text-xs) var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .pop-recent ul { list-style: none; margin: 0; padding: 0; }
