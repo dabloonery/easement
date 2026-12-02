@@ -1,6 +1,6 @@
-// Everything the extension draws on a code page: the small buttons next to section headings and
-// tables, and the pins drawer. All of it lives in shadow roots so the site's CSS can't reach in
-// and ours can't leak out.
+// Everything the extension draws on a code page: the small controls next to section headings and
+// tables, the citation receipt, and the pins drawer. All of it lives in shadow roots so the site's
+// CSS can't reach in and ours can't leak out.
 (function (root) {
   "use strict";
   const MCW = (root.MCW = root.MCW || {});
@@ -70,6 +70,18 @@
       return ok;
     }
   }
+  // Formatted text for Word and Google Docs, with plain text alongside for everything else.
+  async function copyRich(html, text) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([text], { type: "text/plain" }),
+      })]);
+      return true;
+    } catch {
+      return copyText(text);
+    }
+  }
   function download(filename, text, type) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -80,8 +92,13 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  MCW.copyText = copyText;
-  MCW.download = download;
+  // Saved markup is sanitized again whenever it's used, here before it goes to the clipboard.
+  function cleanHtml(html) {
+    const box = document.createElement("div");
+    box.append(MCW.safeFragment(html || "", document));
+    return box.innerHTML;
+  }
+  Object.assign(MCW, { copyText, copyRich, download, cleanHtml });
 
   // Button that briefly says what happened, then goes back to its label.
   // With `failed`, the button shows the failure in the danger color for longer, so it can't be missed.
@@ -93,7 +110,7 @@
     label.textContent = text;
     btn.classList.toggle("is-failed", failed);
     clearTimeout(btn._mcwT);
-    // Go back to the current label (it may have changed meanwhile, say from Pin to Unpin in another tab).
+    // Go back to the current label (it may have changed meanwhile, say from Pin to Pinned in another tab).
     btn._mcwT = setTimeout(() => {
       label.textContent = btn.dataset.label || old;
       btn.classList.remove("is-failed");
@@ -101,9 +118,9 @@
     }, failed ? 5000 : 1600);
   }
   MCW.flash = flash;
-  function btn(doc, { icon, label, title, onclick, cls = "" }) {
-    return el(doc, "button", { type: "button", class: `mcw-mini ${cls}`, title: title || label, onclick },
-      el(doc, "span", { html: ICONS[icon] }), el(doc, "span", { class: "lbl", text: label }));
+  function btn(doc, { icon, label, title, onclick, cls = "mcw-mini", ctl, aria }) {
+    return el(doc, "button", { type: "button", class: cls, title: title || null, "aria-label": aria || null, onclick, dataset: ctl ? { ctl } : null },
+      icon && el(doc, "span", { class: "ico", html: ICONS[icon] }), label != null && el(doc, "span", { class: "lbl", text: label }));
   }
 
   const COPY_FAILED = "Couldn't copy. Click the page once and try again.";
@@ -113,67 +130,209 @@
   }
   MCW.COPY_FAILED = COPY_FAILED;
 
+  // ---- Citation receipt --------------------------------------------------------------
+  // Shows exactly what Cite put on the clipboard, with the style switch right there. It never takes
+  // focus; Tab from Cite moves into it. Closes on Escape, a click outside, scrolling, or 6 seconds
+  // after the pointer and focus leave it.
+  const STYLES = [["plain", "Plain"], ["bluebook", "Bluebook-style"], ["markdown", "Markdown"]];
+  let receipt = null;
+  async function receiptHost() {
+    if (receipt) return receipt;
+    const { host, shadow } = await shadowHost("span", "mcw-receipt-host", "light");
+    const doc = document;
+    const title = el(doc, "span", {});
+    const text = el(doc, "p", { class: "mcw-receipt-text" });
+    const styles = el(doc, "div", { class: "mcw-receipt-styles", role: "group", "aria-label": "Citation style" });
+    const panel = el(doc, "div", { class: "mcw-receipt", role: "group", "aria-label": "Copied citation", hidden: true },
+      el(doc, "div", { class: "mcw-receipt-head" }, el(doc, "span", { class: "db-led db-led--ok" }), title),
+      text,
+      el(doc, "div", { class: "mcw-receipt-foot" }, styles, el(doc, "span", { class: "db-meta", text: "Esc to close" })));
+    shadow.append(panel);
+    const r = { host, panel, title, text, styles, timer: null, hold: 0, onStyle: null };
+    const close = () => {
+      panel.hidden = true;
+      clearTimeout(r.timer);
+      document.removeEventListener("keydown", r.onKey, true);
+      document.removeEventListener("pointerdown", r.onDown, true);
+      removeEventListener("scroll", r.onScroll, true);
+    };
+    const later = () => { clearTimeout(r.timer); if (!r.hold) r.timer = setTimeout(close, 6000); };
+    for (const [on, off] of [["pointerenter", "pointerleave"], ["focusin", "focusout"]]) {
+      panel.addEventListener(on, () => { r.hold += 1; clearTimeout(r.timer); });
+      panel.addEventListener(off, () => { r.hold = Math.max(0, r.hold - 1); later(); });
+    }
+    r.onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); const inside = shadow.activeElement; close(); if (inside) r.returnTo?.focus(); } };
+    r.onDown = (e) => { if (!e.composedPath().includes(host) && !e.composedPath().includes(r.returnTo)) close(); };
+    r.onScroll = (e) => { if (!e.composedPath().includes(host)) close(); };
+    r.close = close;
+    r.later = later;
+    receipt = r;
+    return r;
+  }
+  // opts = { anchor (element), after (node to insert the receipt after, for tab order), title, text, style, onStyle(style) -> Promise<text|null> }
+  async function showReceipt(opts) {
+    const r = await receiptHost();
+    r.close();
+    r.hold = 0;
+    r.returnTo = opts.anchor;
+    if (opts.after?.isConnected) opts.after.after(r.host);
+    else document.documentElement.append(r.host);
+    r.title.textContent = opts.title;
+    r.text.textContent = opts.text;
+    r.styles.replaceChildren(...STYLES.map(([v, label]) => {
+      const b = el(document, "button", { type: "button", "aria-pressed": String(v === opts.style), text: label });
+      b.addEventListener("click", async () => {
+        const next = await opts.onStyle(v);
+        if (next == null) { r.title.textContent = "Couldn't copy. Click the page once and try again."; return; }
+        r.text.textContent = next;
+        r.title.textContent = opts.title;
+        for (const x of r.styles.children) x.setAttribute("aria-pressed", String(x === b));
+      });
+      return b;
+    }));
+    // Below the anchor, or above it near the bottom of the window. Never over the selected text.
+    const a = opts.anchor?.getBoundingClientRect?.() || opts.rect || { left: 16, right: 16, top: 16, bottom: 16 };
+    const width = Math.min(360, innerWidth - 16);
+    r.panel.style.width = `${width}px`;
+    r.panel.style.left = `${Math.round(Math.max(8, Math.min(a.left - 24, innerWidth - width - 8)))}px`;
+    r.panel.hidden = false;
+    const h = r.panel.offsetHeight;
+    const below = a.bottom + 8 + h < innerHeight;
+    r.panel.style.top = `${Math.round(below ? a.bottom + 8 : Math.max(8, a.top - 8 - h))}px`;
+    document.addEventListener("keydown", r.onKey, true);
+    document.addEventListener("pointerdown", r.onDown, true);
+    addEventListener("scroll", r.onScroll, { capture: true, passive: true });
+    r.later();
+  }
+  MCW.showReceipt = showReceipt;
+
   // ---- Inline controls on the page ----------------------------------------------------
-  // ctx = { isPinned(key), togglePin(section), cite(section, button), announce(text) }
+  // ctx = { isPinned(key), togglePin(section), cite(section) -> {ok, text, quote}, recite(section, quote, style) -> text|null, style() }
   async function sectionBar(section, ctx) {
     const { host, shadow } = await shadowHost("span", "mcw-bar-host", "light");
     const doc = document;
-    const pinBtn = btn(doc, { icon: "pin", label: "Pin", onclick: async () => {
+    // One joined chip: a Pin toggle and Cite. Pinned shows state (outline and filled ribbon),
+    // it doesn't shout with a filled button.
+    const pinBtn = btn(doc, { icon: "ribbon", label: "Pin", cls: "mcw-chip-btn", onclick: async () => {
       const pinned = await ctx.togglePin(section);
       if (pinned == null) flash(pinBtn, "Couldn't pin", true);
-      else flash(pinBtn, pinned ? "Pinned" : "Unpinned");
     } });
-    const citeBtn = btn(doc, { icon: "cite", label: "Cite", title: "Copy a citation for this section (includes any text you've selected in it)",
-      onclick: async () => { if (await ctx.cite(section)) flash(citeBtn, "Copied"); else flash(citeBtn, "Couldn't copy", true); } });
-    shadow.append(el(doc, "span", { class: "mcw-bar", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, citeBtn));
+    const citeBtn = btn(doc, { icon: "cite", label: "Cite", cls: "mcw-chip-btn", title: "Copy a citation for this section (includes any text you've selected in it)",
+      onclick: async () => {
+        const r = await ctx.cite(section);
+        if (!r.ok) { flash(citeBtn, "Couldn't copy", true); return; }
+        flash(citeBtn, "Copied");
+        showReceipt({ anchor: citeBtn, after: host, title: r.quote ? "Copied quote and citation" : "Copied citation", text: r.text, style: ctx.style(),
+          onStyle: (style) => ctx.recite(section, r.quote, style) });
+      } });
+    const chip = el(doc, "span", { class: "mcw-chip", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, citeBtn);
+    shadow.append(chip);
     host.mcwUpdate = () => {
       const on = ctx.isPinned(section.key);
+      chip.classList.toggle("is-pinned", on);
       pinBtn.setAttribute("aria-pressed", String(on));
-      pinBtn.querySelector("span").innerHTML = on ? ICONS.unpin : ICONS.pin;
-      if (!pinBtn._mcwT) pinBtn.querySelector(".lbl").textContent = on ? "Unpin" : "Pin";
-      pinBtn.dataset.label = on ? "Unpin" : "Pin";
-      pinBtn.title = on ? "Remove this section from your pins" : "Keep this section in your pins";
+      pinBtn.querySelector(".ico").innerHTML = on ? ICONS.ribbonFilled : ICONS.ribbon;
+      if (!pinBtn._mcwT) pinBtn.querySelector(".lbl").textContent = on ? "Pinned" : "Pin";
+      pinBtn.dataset.label = on ? "Pinned" : "Pin";
+      pinBtn.title = on ? "Remove from your pins" : "Keep this section in your pins";
     };
     host.mcwUpdate();
     return host;
   }
 
+  // One control per table: Copy for Excel, with Markdown and CSV in a one-level menu, and a size
+  // readout so people can check the title rows were handled before they paste.
+  function tableTools(doc, { read, filename, announce, withSize = true }) {
+    const main = btn(doc, { icon: "table", label: "Copy for Excel", cls: "mcw-mini mcw-split-main", title: "Copy as cells you can paste into Excel, Sheets or Numbers",
+      onclick: async () => { if (await copyText(MCW.tableToTSV(read()))) { flash(main, "Copied"); announce?.("Table copied. Paste it into a spreadsheet."); } else copyFailed(main, announce); } });
+    const arrow = btn(doc, { icon: "caret", cls: "mcw-mini mcw-split-arrow", aria: "More ways to copy this table" });
+    arrow.setAttribute("aria-haspopup", "menu");
+    arrow.setAttribute("aria-expanded", "false");
+    const item = (icon, label, run) => {
+      const b = btn(doc, { icon, label, cls: "mcw-menu-item" });
+      b.setAttribute("role", "menuitem");
+      b.tabIndex = -1;
+      b.addEventListener("click", () => { close(true); run(); });
+      return b;
+    };
+    const menu = el(doc, "div", { class: "mcw-menu", role: "menu", "aria-label": "Copy this table", hidden: true },
+      item("copy", "Copy as Markdown", async () => {
+        if (await copyText(MCW.tableToMarkdown(read()))) { flash(main, "Copied as Markdown"); announce?.("Table copied as Markdown."); } else copyFailed(main, announce);
+      }),
+      item("export", "Download CSV", () => {
+        download(`${filename()}.csv`, "﻿" + MCW.tableToCSV(read()), "text/csv;charset=utf-8");
+        flash(main, "Saved CSV");
+        announce?.("Table saved as a CSV file.");
+      }));
+    const items = () => [...menu.querySelectorAll("[role=menuitem]")];
+    const onDown = (e) => { if (!e.composedPath().includes(wrap)) close(false); };
+    function open() {
+      menu.hidden = false;
+      arrow.setAttribute("aria-expanded", "true");
+      items()[0].focus();
+      document.addEventListener("pointerdown", onDown, true);
+    }
+    function close(refocus) {
+      menu.hidden = true;
+      arrow.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", onDown, true);
+      if (refocus) arrow.focus();
+    }
+    arrow.addEventListener("click", () => (menu.hidden ? open() : close(true)));
+    arrow.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); } });
+    menu.addEventListener("keydown", (e) => {
+      const list = items();
+      const i = list.indexOf(e.target);
+      const go = (n) => { e.preventDefault(); list[(n + list.length) % list.length].focus(); };
+      if (e.key === "ArrowDown") go(i + 1);
+      else if (e.key === "ArrowUp") go(i - 1);
+      else if (e.key === "Home") go(0);
+      else if (e.key === "End") go(list.length - 1);
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === "Tab") close(false);
+    });
+    let size = null;
+    if (withSize) {
+      size = el(doc, "span", { class: "db-meta mcw-size" });
+      try { size.textContent = MCW.tableSize(read()); } catch { /* leave it out */ }
+    }
+    const wrap = el(doc, "div", { class: "mcw-bar mcw-bar--table", role: "group", "aria-label": "Easement: table" },
+      el(doc, "span", { class: "mcw-split" }, main, arrow), size, menu);
+    return wrap;
+  }
+
   // ctx = { context(), section, announce(text) }
   async function tableBar(table, section, ctx) {
     const { host, shadow } = await shadowHost("div", "mcw-table-host", "light");
-    const doc = document;
     const read = () => MCW.readTable(table);
-    const name = () => {
+    const filename = () => {
       const c = ctx.context();
       const idx = [...(section?.contentEl || document).querySelectorAll("table")].indexOf(table) + 1;
       return MCW.safeFilename(c.jurisdiction, section?.number || "", idx > 0 ? `table-${idx}` : "table");
     };
-    const excel = btn(doc, { icon: "table", label: "Copy for Excel", title: "Copy as cells you can paste into Excel, Sheets or Numbers",
-      onclick: async () => { if (await copyText(MCW.tableToTSV(read()))) { flash(excel, "Copied"); ctx.announce("Table copied. Paste it into a spreadsheet."); } else copyFailed(excel, ctx.announce); } });
-    const md = btn(doc, { icon: "copy", label: "Markdown", title: "Copy as a Markdown table",
-      onclick: async () => { if (await copyText(MCW.tableToMarkdown(read()))) { flash(md, "Copied"); ctx.announce("Table copied as Markdown."); } else copyFailed(md, ctx.announce); } });
-    const csv = btn(doc, { icon: "export", label: "CSV", title: "Download as a CSV file",
-      onclick: () => { download(`${name()}.csv`, "﻿" + MCW.tableToCSV(read()), "text/csv;charset=utf-8"); flash(csv, "Saved"); } });
-    shadow.append(el(doc, "div", { class: "mcw-bar mcw-bar--table", role: "group", "aria-label": "Easement: table" }, excel, md, csv));
+    shadow.append(tableTools(document, { read, filename, announce: ctx.announce }));
     return host;
   }
 
   // ---- The drawer ------------------------------------------------------------------------
-  // api = { state, setSettings(patch), unpin(id), clearPins(), cite(pin), copyPinText(pin) }
+  // api = { state, drawerOpen, setDrawerOpen(open), setSettings(patch), unpin(id), restore(pin),
+  //         clearPins(), cite(pin) -> {ok, text}, recite(pin, style) -> text|null, copyPinText(pin),
+  //         copyAll(), exportPins(), openShortcuts(), reload() }
   async function createDrawer(api) {
     injectFonts();
     const { host, shadow } = await shadowHost("div", "mcw-drawer-host", api.state.settings.theme);
     const doc = document;
-    const $ = (s) => shadow.querySelector(s);
 
     const live = el(doc, "div", { class: "mcw-live", role: "status", "aria-live": "polite" });
-    // Failures are also shown on screen, near the tab or at the foot of the drawer, until dismissed
-    // or replaced. The live region already reads them out, so the visible copy is aria-hidden.
+    // Failures are also shown on screen until dismissed or replaced. The live region reads them out;
+    // the notice is there to see and, after an update, to offer Reload page.
     const noticeText = el(doc, "span", {});
-    const notice = el(doc, "div", { class: "mcw-notice", hidden: true, "aria-hidden": "true" },
-      el(doc, "span", { class: "db-led db-led--error" }), noticeText,
-      el(doc, "button", { type: "button", class: "mcw-notice-close", tabindex: "-1", title: "Dismiss", html: ICONS.close, onclick: () => { notice.hidden = true; } }));
-    const announce = (text, { failed = false } = {}) => {
+    const reloadBtn = el(doc, "button", { type: "button", class: "db-btn", text: "Reload page", hidden: true, onclick: () => api.reload() });
+    const notice = el(doc, "div", { class: "mcw-notice", hidden: true },
+      el(doc, "span", { class: "db-led db-led--error" }),
+      el(doc, "div", { class: "mcw-notice-body" }, noticeText, reloadBtn),
+      el(doc, "button", { type: "button", class: "mcw-notice-close", "aria-label": "Dismiss", title: "Dismiss", html: ICONS.close, onclick: () => { notice.hidden = true; } }));
+    const announce = (text, { failed = false, reload = false } = {}) => {
       live.textContent = "";
       setTimeout(() => { live.textContent = text; }, 30);
       clearTimeout(live._t);
@@ -181,8 +340,9 @@
       clearTimeout(notice._t);
       if (failed) {
         noticeText.textContent = text;
+        reloadBtn.hidden = !reload;
         notice.hidden = false;
-        notice._t = setTimeout(() => { notice.hidden = true; }, 10000);
+        if (!reload) notice._t = setTimeout(() => { notice.hidden = true; }, 10000);
       } else notice.hidden = true;
     };
 
@@ -191,64 +351,84 @@
     const tab = el(doc, "button", { type: "button", class: "mcw-tab", onclick: () => setOpen(true) },
       el(doc, "span", { class: "mcw-tab-mark", text: "§" }), tabCount);
 
-    // Header.
+    // Header: Compare, Settings, Close. Export lives in the footer; About at the bottom of Settings.
     const count = el(doc, "span", { class: "db-meta" });
-    const compareBtn = el(doc, "button", { type: "button", class: "db-btn", disabled: true, onclick: () => openCompare() },
+    const compareBtn = el(doc, "button", { type: "button", class: "db-btn", "aria-pressed": "false", onclick: () => setPicking(!picking) },
       el(doc, "span", { html: ICONS.compare }), "Compare");
     const iconBtn = (icon, label, onclick) => el(doc, "button", { type: "button", class: "db-btn db-btn--icon", "aria-label": label, title: label, onclick, html: ICONS[icon] });
+    const title = el(doc, "h2", { class: "mcw-title", text: "Pins", tabindex: "-1" });
     const header = el(doc, "header", { class: "db-topbar" },
-      el(doc, "div", { class: "db-brand" }, el(doc, "span", { html: MCW.markSvg(18) }), el(doc, "h2", { class: "mcw-title", text: "Pins", tabindex: "-1" }), count),
+      el(doc, "div", { class: "db-brand" }, el(doc, "span", { html: MCW.markSvg(18) }), title, count),
       el(doc, "nav", { class: "db-actions", "aria-label": "Pins actions" },
         compareBtn,
-        iconBtn("export", "Export pins as Markdown", () => api.exportPins()),
-        iconBtn("info", "About", () => openDialog(aboutDlg)),
         iconBtn("gear", "Settings", () => openSettings()),
         iconBtn("close", "Close pins", () => setOpen(false))));
 
-    // Intro, shown once, inline.
-    const intro = el(doc, "section", { class: "db-panel db-intro", "aria-labelledby": "mcw-intro-title" },
-      el(doc, "h3", { class: "mcw-intro-title", id: "mcw-intro-title", text: "Three things to know" }),
-      el(doc, "ol", {},
-        el(doc, "li", { text: "Press Pin next to any section heading to keep it here, from any city or code." }),
-        el(doc, "li", { text: "Cite copies a citation. Select text first to quote it. Table buttons copy straight into Excel." }),
-        el(doc, "li", { text: "Tick two pins and press Compare to read them side by side." })),
-      el(doc, "footer", {}, el(doc, "button", { type: "button", class: "db-btn db-btn--primary", text: "Got it",
-        onclick: () => { api.setSettings({ introDone: true }); focusInDrawer(); } })));
+    // First run and empty list: one panel that shows the controls as they look on the page.
+    const sample = (icon, label) => el(doc, "span", { class: "mcw-chip mcw-chip--sample", "aria-hidden": "true" },
+      el(doc, "span", { class: "mcw-chip-btn" }, el(doc, "span", { class: "ico", html: ICONS[icon] }), el(doc, "span", { text: label })));
+    const empty = el(doc, "section", { class: "mcw-empty", "aria-labelledby": "mcw-empty-title" },
+      el(doc, "h3", { id: "mcw-empty-title", text: "Nothing pinned yet." }),
+      el(doc, "ul", { class: "mcw-steps" },
+        el(doc, "li", {}, sample("ribbon", "Pin"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Pin: " }), "Keeps a section here, from any city or code, until you remove it.")),
+        el(doc, "li", {}, sample("cite", "Cite"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Cite: " }), "Copies a citation. Select text first to quote it.")),
+        el(doc, "li", {}, sample("table", "Excel"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Copy for Excel: " }), "Copies a table with the columns lined up."))),
+      el(doc, "p", { class: "db-meta" }, "Open or close pins: ", el(doc, "kbd", { text: "Alt" }), " + ", el(doc, "kbd", { text: "Shift" }), " + ", el(doc, "kbd", { text: "P" })));
 
-    const filter = el(doc, "input", { class: "db-input", type: "search", placeholder: "Filter pins", "aria-label": "Filter pins by number, heading or text" });
+    // Compare is a mode: checkboxes show only while picking, with a count and the two buttons.
+    const pickCount = el(doc, "strong", { text: "0 of 2" });
+    const doCompare = el(doc, "button", { type: "button", class: "db-btn", text: "Compare", onclick: () => compareNow() });
+    const pickbar = el(doc, "div", { class: "mcw-pickbar", role: "region", "aria-label": "Compare", hidden: true },
+      el(doc, "span", { "aria-live": "polite" }, "Pick two sections to compare · ", pickCount),
+      el(doc, "span", { class: "mcw-grow" }),
+      el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", text: "Cancel", onclick: () => setPicking(false) }),
+      doCompare);
+
+    const filter = el(doc, "input", { class: "db-input", type: "search", placeholder: "Filter by number, heading or text", "aria-label": "Filter pins by number, heading or text" });
     filter.addEventListener("input", () => render());
-    const list = el(doc, "div", { class: "mcw-list", role: "list", "aria-label": "Pinned sections" });
-    const empty = el(doc, "div", { class: "db-empty" },
-      el(doc, "span", { class: "db-label", "aria-hidden": "true", text: "Empty" }),
-      el(doc, "strong", { text: "Nothing pinned yet." }),
-      el(doc, "span", { text: "Press Pin next to a section heading on this page to start." }));
+    const list = el(doc, "div", { class: "mcw-list" });
     const noMatch = el(doc, "p", { class: "db-soft mcw-nomatch", text: "No pins match that filter." });
 
+    const copyAllBtn = el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", onclick: async () => {
+      const ok = await api.copyAll();
+      flash(copyAllBtn, ok ? "Copied" : "Couldn't copy", !ok);
+    } }, el(doc, "span", { html: ICONS.copy }), el(doc, "span", { class: "lbl", text: "Copy all for Word or Docs" }));
+    const footer = el(doc, "footer", { class: "mcw-foot" },
+      el(doc, "span", { class: "db-meta", text: "Saved in this browser" }),
+      el(doc, "span", { class: "mcw-foot-actions" },
+        copyAllBtn,
+        el(doc, "button", { type: "button", class: "db-btn db-btn--ghost db-btn--icon", "aria-label": "Download all as Markdown (.md)", title: "Download all as Markdown (.md)", html: ICONS.export, onclick: () => api.exportPins() })));
+
     const handle = el(doc, "div", { class: "mcw-resize", role: "separator", tabindex: "0", "aria-orientation": "vertical",
-      "aria-label": "Resize pins drawer", "aria-valuemin": "320", "aria-valuemax": "1200" });
+      "aria-label": "Resize pins drawer", "aria-valuemin": "280", "aria-valuemax": "1200" });
     const drawer = el(doc, "aside", { class: "mcw-drawer", "aria-label": "Pins" },
-      handle, header, el(doc, "div", { class: "mcw-scroll" }, intro, el(doc, "div", { class: "mcw-filter" }, filter), list, empty, noMatch));
+      handle, header,
+      el(doc, "div", { class: "mcw-scroll" }, pickbar, el(doc, "div", { class: "mcw-filter" }, filter), list, empty, noMatch),
+      footer);
 
     // Dialogs.
-    const dialog = (id, title, wide) => {
+    const dialog = (id, name, wide) => {
       const body = el(doc, "div", { class: "mcw-dialog-body" });
+      const extra = el(doc, "span", { class: "mcw-dialog-extra" });
       const d = el(doc, "dialog", { class: `db-dialog${wide ? " mcw-wide" : ""}`, "aria-labelledby": `${id}-title` },
         el(doc, "div", { class: "db-dialog-head" },
-          el(doc, "h2", { id: `${id}-title`, text: title }),
-          el(doc, "button", { type: "button", class: "db-btn db-btn--icon", "aria-label": `Close ${title}`, html: ICONS.close, onclick: () => d.close() })),
+          el(doc, "h2", { id: `${id}-title`, text: name }),
+          extra,
+          el(doc, "button", { type: "button", class: "db-btn db-btn--icon", "aria-label": `Close ${name}`, html: ICONS.close, onclick: () => d.close() })),
         body);
       d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
       d.addEventListener("close", () => { restoreFocus(d._opener, d._openerKey); d._opener = null; d._openerKey = null; });
       d.body = body;
+      d.extra = extra;
       return d;
     };
     const settingsDlg = dialog("mcw-settings", "Settings");
     const aboutDlg = dialog("mcw-about", "About");
     aboutDlg.body.append(MCW.buildAbout(doc));
     const compareDlg = dialog("mcw-compare", "Compare", true);
-    function openDialog(d) {
-      d._opener = shadow.activeElement;
-      d._openerKey = focusKey(d._opener);
+    function openDialog(d, opener = shadow.activeElement, key = focusKey(opener)) {
+      d._opener = opener;
+      d._openerKey = key;
       d.showModal();
     }
     function openSettings() {
@@ -256,9 +436,18 @@
         settings: { ...api.state.settings },
         pinCount: () => api.state.pins.length,
         save: (patch) => api.setSettings(patch),
+        copyAll: () => api.copyAll(),
         exportPins: () => api.exportPins(),
         clearPins: () => api.clearPins(),
-        showIntro: () => { api.setSettings({ introDone: false }); settingsDlg.close(); },
+        openShortcuts: () => api.openShortcuts(),
+        showAbout: () => {
+          const opener = settingsDlg._opener;
+          const key = settingsDlg._openerKey;
+          settingsDlg._opener = null;
+          settingsDlg._openerKey = null;
+          settingsDlg.close();
+          openDialog(aboutDlg, opener, key);
+        },
       }));
       openDialog(settingsDlg);
     }
@@ -275,30 +464,28 @@
       rootEl.classList.toggle("is-open", open);
       tab.hidden = open;
       drawer.hidden = !open;
-      if (save && api.state.settings.drawerOpen !== open) api.setSettings({ drawerOpen: open });
+      if (!open && picking) setPicking(false, { focus: false });
+      if (save) api.setDrawerOpen(open);
       if (focus) { if (open) focusInDrawer(); else tab.focus({ preventScroll: true }); }
     }
 
     // ---- Keeping keyboard focus in place ----
-    // The first useful thing in the drawer: the intro's button, the filter (shown from two pins),
-    // the first card, or the title.
-    const title = header.querySelector(".mcw-title");
+    // The first useful thing in the drawer: the filter (shown from five pins), the first row, or the title.
     function focusInDrawer() {
       const visible = (e) => e && !e.closest("[hidden]");
-      const gotIt = intro.querySelector("button");
-      const target = [gotIt, filter, list.querySelector(".mcw-pick input")].find(visible) || title;
+      const target = [filter, list.querySelector("[data-ctl=toggle]")].find(visible) || title;
       target.focus({ preventScroll: true });
     }
-    // Cards are rebuilt on every change, so focus inside a card is remembered as card id + control.
+    // Rows are rebuilt on every change, so focus inside a row is remembered as pin id + control.
     function focusKey(node) {
-      const cardEl = node?.closest?.(".mcw-card");
+      const rowEl = node?.closest?.(".mcw-row");
       const ctl = node?.closest?.("[data-ctl]")?.dataset.ctl;
-      return cardEl && ctl ? { id: cardEl.dataset.id, ctl } : null;
+      return rowEl && ctl ? { id: rowEl.dataset.id, ctl } : null;
     }
     function findByKey(key) {
       if (!key) return null;
-      const cardEl = [...list.querySelectorAll(".mcw-card")].find((c) => c.dataset.id === key.id);
-      return cardEl?.querySelector(`[data-ctl="${key.ctl}"]`) || null;
+      const rowEl = [...list.querySelectorAll(".mcw-row")].find((c) => c.dataset.id === key.id);
+      return rowEl?.querySelector(`[data-ctl="${key.ctl}"]`) || rowEl?.querySelector("[data-ctl=toggle]") || null;
     }
     function restoreFocus(node, key) {
       const target = node?.isConnected ? node : findByKey(key);
@@ -306,15 +493,18 @@
       else if (open) focusInDrawer();
       else tab.focus({ preventScroll: true });
     }
-    // Set when a pin is removed from its card: where focus goes once the card is gone.
-    let afterRemove = null;
-    const clampWidth = (w) => Math.round(Math.max(320, Math.min(w, Math.min(1200, innerWidth * 0.85))));
+    let pendingFocus = null; // { id, ctl } to focus after the next render
+
+    const maxWidth = () => (innerWidth < 900 ? innerWidth * 0.5 : Math.min(1200, innerWidth * 0.85));
+    const clampWidth = (w) => Math.round(Math.max(280, Math.min(w, maxWidth())));
+    let wanted = api.state.settings.drawerWidth || 420;
     function setWidth(w, save) {
       const width = clampWidth(w);
       drawer.style.width = `${width}px`;
       handle.setAttribute("aria-valuenow", String(width));
-      if (save) api.setSettings({ drawerWidth: width });
+      if (save) { wanted = width; api.setSettings({ drawerWidth: width }); }
     }
+    addEventListener("resize", () => setWidth(wanted, false));
     handle.addEventListener("pointerdown", (e) => {
       handle.setPointerCapture(e.pointerId);
       const move = (ev) => setWidth(innerWidth - ev.clientX, false);
@@ -332,170 +522,303 @@
       if (e.key === "ArrowRight") { setWidth(w - step, true); e.preventDefault(); }
     });
     drawer.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !shadow.querySelector("dialog[open]")) setOpen(false);
+      if (e.key !== "Escape" || shadow.querySelector("dialog[open]")) return;
+      if (picking) setPicking(false);
+      else setOpen(false);
     });
 
-    // ---- Cards ----
-    const picked = new Set();
-    function card(pin) {
-      const box = el(doc, "input", { type: "checkbox", "aria-label": `Select ${pin.number || pin.heading} to compare`, dataset: { ctl: "pick" } });
-      box.checked = picked.has(pin.id);
-      box.addEventListener("change", () => {
-        if (box.checked) {
-          picked.add(pin.id);
-          // Keep the two most recent picks.
-          while (picked.size > 2) picked.delete(picked.values().next().value);
-        } else picked.delete(pin.id);
-        syncPicks(); // update in place so keyboard focus stays on the checkbox
-      });
-      const citeB = btn(doc, { icon: "cite", label: "Cite", title: "Copy a citation", onclick: async () => { if (await api.cite(pin)) flash(citeB, "Copied"); else flash(citeB, "Couldn't copy", true); } });
-      const textB = btn(doc, { icon: "copy", label: "Text", title: "Copy the section's text", onclick: async () => { if (await copyText(pin.text || "")) flash(textB, "Copied"); else copyFailed(textB, announce); } });
-      citeB.dataset.ctl = "cite";
-      textB.dataset.ctl = "text";
-      const openA = el(doc, "a", { class: "mcw-mini", href: MCW.safeUrl(pin.url) || null, target: "_blank", rel: "noopener", title: "Open on the code site (new tab)", dataset: { ctl: "open" } },
-        el(doc, "span", { html: ICONS.open }), el(doc, "span", { class: "lbl", text: "Open" }));
-      const remove = el(doc, "button", { type: "button", class: "mcw-mini mcw-mini--icon", "aria-label": `Remove ${pin.number || pin.heading}`, title: "Remove pin",
-        dataset: { ctl: "remove" }, html: ICONS.trash, onclick: async (e) => {
-          // Focus moves to the next card (or the one before) once this one is gone.
-          const cardEl = e.currentTarget.closest(".mcw-card");
-          const next = cardEl.nextElementSibling || cardEl.previousElementSibling;
-          afterRemove = { gone: pin.id, key: next ? { id: next.dataset.id, ctl: "pick" } : null };
-          picked.delete(pin.id);
-          if (await api.unpin(pin.id)) announce(`Removed ${pin.number || "pin"}.`);
-          else afterRemove = null;
-        } });
-
-      const body = el(doc, "div", { class: "mcw-body" });
-      const details = el(doc, "details", {}, el(doc, "summary", { dataset: { ctl: "read" } }, el(doc, "span", { html: ICONS.chevron }), "Read"), body);
-      details.addEventListener("toggle", () => {
-        if (!details.open || body.childNodes.length) return;
-        if (pin.html) body.append(MCW.safeFragment(pin.html, doc));
-        else for (const para of String(pin.text || "").split(/\n{2,}/)) body.append(el(doc, "p", { text: para }));
-        for (const t of body.querySelectorAll("table")) if (!t.parentElement.closest("table")) t.before(miniTableBar(t, pin));
-      });
-
-      const meta = [pin.codeTitle, pin.version && `Version ${pin.version}`].filter(Boolean).join(" · ");
-      return el(doc, "article", { class: `mcw-card${picked.has(pin.id) ? " is-picked" : ""}`, role: "listitem", dataset: { id: pin.id } },
-        el(doc, "div", { class: "mcw-card-head" },
-          el(doc, "label", { class: "mcw-pick" }, box),
-          el(doc, "div", { class: "mcw-card-titles" },
-            el(doc, "div", { class: "mcw-card-line" },
-              el(doc, "span", { class: "mcw-juris", text: pin.jurisdiction || "Unknown place" }),
-              el(doc, "span", { class: "mcw-num", text: pin.number || "" })),
-            el(doc, "p", { class: "mcw-heading", text: pin.heading || "" }),
-            meta && el(doc, "p", { class: "db-meta", text: meta }))),
-        el(doc, "div", { class: "mcw-card-actions" }, citeB, textB, openA, remove),
-        details);
+    // ---- Picking two pins to compare ----
+    let picking = false;
+    let picked = []; // pin ids, in the order they were picked
+    const label = (p) => p.number || p.heading || "pin";
+    function setPicking(on, { focus = true } = {}) {
+      picking = on;
+      if (!on) picked = [];
+      compareBtn.setAttribute("aria-pressed", String(on));
+      render();
+      if (on) {
+        announce("Pick two sections to compare.");
+        if (focus) list.querySelector("[data-ctl=pick]")?.focus({ preventScroll: true });
+      } else if (focus) compareBtn.focus({ preventScroll: true });
     }
-    function miniTableBar(table, pin) {
-      const read = () => MCW.readTable(table);
-      const excel = btn(doc, { icon: "table", label: "Copy for Excel", onclick: async () => { if (await copyText(MCW.tableToTSV(read()))) flash(excel, "Copied"); else copyFailed(excel, announce); } });
-      const md = btn(doc, { icon: "copy", label: "Markdown", onclick: async () => { if (await copyText(MCW.tableToMarkdown(read()))) flash(md, "Copied"); else copyFailed(md, announce); } });
-      const csv = btn(doc, { icon: "export", label: "CSV", onclick: () => {
-        download(`${MCW.safeFilename(pin.jurisdiction, pin.number, "table")}.csv`, "﻿" + MCW.tableToCSV(read()), "text/csv;charset=utf-8");
-        flash(csv, "Saved");
-      } });
-      return el(doc, "div", { class: "mcw-bar mcw-bar--table" }, excel, md, csv);
+    function pick(pin, on) {
+      if (on && !picked.includes(pin.id)) {
+        if (picked.length === 2) {
+          const old = api.state.pins.find((p) => p.id === picked[1]);
+          picked = [picked[0], pin.id];
+          if (old) announce(`Replaced ${label(old)}.`);
+        } else picked.push(pin.id);
+      } else if (!on) picked = picked.filter((id) => id !== pin.id);
+      syncPicks();
     }
-
     function syncPicks() {
-      for (const c of list.querySelectorAll(".mcw-card")) {
-        const on = picked.has(c.dataset.id);
-        c.classList.toggle("is-picked", on);
-        c.querySelector(".mcw-pick input").checked = on;
+      for (const r of list.querySelectorAll(".mcw-row[data-id]")) {
+        const box = r.querySelector("[data-ctl=pick]");
+        if (!box) continue;
+        const on = picked.includes(r.dataset.id);
+        box.checked = on;
+        r.classList.toggle("is-picked", on);
       }
-      compareBtn.disabled = picked.size !== 2;
-      compareBtn.title = picked.size === 2 ? "Read the two ticked pins side by side" : "Tick two pins to compare them";
+      pickCount.textContent = `${picked.length} of 2`;
+      doCompare.classList.toggle("db-btn--primary", picked.length === 2);
+    }
+    function compareNow() {
+      if (picked.length < 2) { announce(picked.length ? "Pick one more section." : "Pick two sections first."); return; }
+      const pins = picked.map((id) => api.state.pins.find((p) => p.id === id)).filter(Boolean);
+      if (pins.length < 2) return;
+      // Older pin on the left, so "only on the left" reads predictably.
+      pins.sort((a, b) => (Number(a.pinnedAt) || 0) - (Number(b.pinnedAt) || 0));
+      openCompare(pins[0], pins[1], doCompare);
     }
 
+    // ---- Rows ----
+    const openIds = new Set();
+    const undos = new Map(); // pin id -> { pin, timer, hold }
+    const bodyIds = new Map();
+    const bodyId = (id) => { if (!bodyIds.has(id)) bodyIds.set(id, `mcw-row-${bodyIds.size + 1}`); return bodyIds.get(id); };
+
+    function undoRow(u) {
+      const pin = u.pin;
+      const undoBtn = el(doc, "button", { type: "button", class: "db-btn", text: "Undo", dataset: { ctl: "undo" }, onclick: async () => {
+        clearTimeout(u.timer);
+        undos.delete(pin.id);
+        pendingFocus = { id: pin.id, ctl: "toggle" };
+        if (await api.restore(pin)) announce(`Restored ${label(pin)}.`);
+        else { pendingFocus = null; render(); }
+      } });
+      const li = el(doc, "li", { class: "mcw-row mcw-row--undo", dataset: { id: pin.id } },
+        el(doc, "span", { text: `Removed ${label(pin)}.` }), undoBtn);
+      // The undo window pauses while the pointer or focus is on it.
+      const hold = (d) => { u.hold = Math.max(0, u.hold + d); clearTimeout(u.timer); if (!u.hold) startUndo(u); };
+      li.addEventListener("pointerenter", () => hold(1));
+      li.addEventListener("pointerleave", () => hold(-1));
+      li.addEventListener("focusin", () => hold(1));
+      li.addEventListener("focusout", () => hold(-1));
+      return li;
+    }
+    function startUndo(u) {
+      clearTimeout(u.timer);
+      u.timer = setTimeout(() => {
+        const hadFocus = !!findByKey({ id: u.pin.id, ctl: "undo" })?.matches(":focus");
+        undos.delete(u.pin.id);
+        if (hadFocus) pendingFocus = { next: u.pin.id };
+        render();
+      }, 8000);
+    }
+
+    function row(pin) {
+      const name = label(pin);
+      const expanded = openIds.has(pin.id);
+      const id = bodyId(pin.id);
+      const toggle = el(doc, "button", { type: "button", class: "mcw-row-toggle", "aria-expanded": String(expanded), "aria-controls": id, dataset: { ctl: "toggle" } },
+        el(doc, "span", { class: "mcw-chev", html: ICONS.chevron }),
+        el(doc, "span", { class: "mcw-num", text: pin.number || "" }),
+        el(doc, "span", { class: "mcw-heading", text: pin.heading || "" }));
+      const quickCite = el(doc, "button", { type: "button", class: "db-btn db-btn--icon mcw-quick", "aria-label": `Copy citation for ${name}`, title: "Copy a citation", html: ICONS.cite, dataset: { ctl: "quickcite" } });
+      quickCite.addEventListener("click", () => citePin(pin, quickCite));
+
+      const body = el(doc, "div", { class: "mcw-row-body", id, hidden: !expanded });
+      const fill = () => {
+        if (body.childNodes.length) return;
+        const meta = [pin.version && `Version ${pin.version}`, pin.pinnedAt && `pinned ${new Date(pin.pinnedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · ");
+        const text = el(doc, "div", { class: "mcw-body" });
+        if (pin.html) text.append(MCW.safeFragment(pin.html, doc));
+        else for (const para of String(pin.text || "").split(/\n{2,}/)) text.append(el(doc, "p", { text: para }));
+        for (const t of text.querySelectorAll("table")) if (!t.parentElement.closest("table")) t.before(miniTableBar(t, pin));
+        const citeB = btn(doc, { icon: "cite", label: "Cite", ctl: "cite", cls: "mcw-mini" });
+        citeB.addEventListener("click", () => citePin(pin, citeB));
+        const textB = btn(doc, { icon: "copy", label: "Copy text", ctl: "text", onclick: async () => { if (await api.copyPinText(pin)) flash(textB, "Copied"); else copyFailed(textB, announce); } });
+        const href = MCW.safeUrl(pin.url);
+        const openA = el(doc, "a", { class: "mcw-mini", href: href || null, target: "_blank", rel: "noopener", dataset: { ctl: "open" } },
+          el(doc, "span", { class: "ico", html: ICONS.open }), el(doc, "span", { class: "lbl", text: `Open on ${MCW.siteName(pin)}` }),
+          el(doc, "span", { class: "db-sr-only", text: " (opens in a new tab)" }));
+        const cmpB = api.state.pins.length > 1 && btn(doc, { icon: "compare", label: "Compare with…", ctl: "comparewith", onclick: () => {
+          picked = [pin.id];
+          setPicking(true, { focus: false });
+          const first = [...list.querySelectorAll("[data-ctl=pick]")].find((b) => !b.checked);
+          (first || list.querySelector("[data-ctl=pick]"))?.focus({ preventScroll: true });
+        } });
+        const removeB = btn(doc, { label: "Remove", ctl: "remove", cls: "mcw-mini mcw-mini--danger", aria: `Remove ${name} from your pins`, onclick: async () => {
+          const u = { pin, timer: null, hold: 0 };
+          undos.set(pin.id, u);
+          picked = picked.filter((x) => x !== pin.id);
+          pendingFocus = { id: pin.id, ctl: "undo" };
+          if (await api.unpin(pin.id)) { announce(`Removed ${name}. Undo is available for 8 seconds.`); startUndo(u); }
+          else { undos.delete(pin.id); pendingFocus = null; render(); }
+        } });
+        body.append(
+          meta && el(doc, "p", { class: "db-meta", text: meta }),
+          text,
+          el(doc, "div", { class: "mcw-row-actions" }, citeB, textB, openA, cmpB, removeB));
+      };
+      if (expanded) fill();
+      toggle.addEventListener("click", () => {
+        const on = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", String(on));
+        if (on) { openIds.add(pin.id); fill(); } else openIds.delete(pin.id);
+        body.hidden = !on;
+      });
+
+      let pickBox = null;
+      if (picking) {
+        pickBox = el(doc, "input", { type: "checkbox", "aria-label": `Pick ${name} to compare`, dataset: { ctl: "pick" } });
+        pickBox.checked = picked.includes(pin.id);
+        pickBox.addEventListener("change", () => pick(pin, pickBox.checked));
+      }
+      return el(doc, "li", { class: `mcw-row${picked.includes(pin.id) ? " is-picked" : ""}`, dataset: { id: pin.id } },
+        el(doc, "div", { class: "mcw-row-head" },
+          pickBox && el(doc, "label", { class: "mcw-pick" }, pickBox),
+          toggle,
+          !picking && quickCite),
+        body);
+    }
+
+    async function citePin(pin, button) {
+      const r = await api.cite(pin);
+      if (!r.ok) { copyFailed(button, announce); return; }
+      flash(button, "Copied");
+      showReceipt({ anchor: button, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle,
+        onStyle: (style) => api.recite(pin, style) });
+    }
+
+    function miniTableBar(table, pin) {
+      return tableTools(doc, { read: () => MCW.readTable(table), filename: () => MCW.safeFilename(pin.jurisdiction, pin.number, "table"), announce, withSize: false });
+    }
+
+    let lastCount = null;
     function render() {
       const { pins, settings } = api.state;
       host.dataset.theme = settings.theme;
-      intro.hidden = !!settings.introDone;
-      for (const id of [...picked]) if (!pins.some((p) => p.id === id)) picked.delete(id);
+      picked = picked.filter((id) => pins.some((p) => p.id === id));
+      for (const id of undos.keys()) if (pins.some((p) => p.id === id)) { clearTimeout(undos.get(id).timer); undos.delete(id); }
       const q = MCW.clean(filter.value).toLowerCase();
-      const shown = [...pins].reverse().filter((p) => !q || `${p.jurisdiction} ${p.number} ${p.heading} ${p.codeTitle}`.toLowerCase().includes(q)
-        || String(p.text || "").toLowerCase().includes(q));
-      // Keep open cards open, and keyboard focus where it was, across re-renders.
-      const openIds = new Set([...list.querySelectorAll("details[open]")].map((d) => d.closest(".mcw-card").dataset.id));
+      const match = (p) => !q || `${p.jurisdiction} ${p.number} ${p.heading} ${p.codeTitle}`.toLowerCase().includes(q) || String(p.text || "").toLowerCase().includes(q);
+      const shown = [...pins.filter(match), ...[...undos.values()].map((u) => ({ ...u.pin, _undo: true }))];
       const active = shadow.activeElement;
       const hadFocus = !!active && list.contains(active);
       const key = hadFocus ? focusKey(active) : null;
-      list.replaceChildren(...shown.map(card));
-      for (const d of list.querySelectorAll(".mcw-card")) if (openIds.has(d.dataset.id)) d.querySelector("details").open = true;
-      const removed = afterRemove && !pins.some((p) => p.id === afterRemove.gone) ? afterRemove : null;
-      if (removed) afterRemove = null;
-      empty.hidden = pins.length > 0;
-      noMatch.hidden = pins.length === 0 || shown.length > 0;
-      filter.parentElement.hidden = pins.length < 2;
-      count.textContent = pins.length ? `${pins.length} pinned` : "";
-      tabCount.textContent = pins.length ? String(pins.length) : "";
-      tab.setAttribute("aria-label", `Open pins${pins.length ? `, ${pins.length} pinned` : ""}`);
-      tab.title = `Open pins (Alt+Shift+P)`;
+      // Where focus goes if an Undo row runs out while focused: the row after it.
+      let nextAfter = null;
+      if (pendingFocus?.next) {
+        const ids = [...list.querySelectorAll(".mcw-row")].map((r) => r.dataset.id);
+        const i = ids.indexOf(pendingFocus.next);
+        nextAfter = ids.slice(i + 1).find((x) => x !== pendingFocus.next) || ids.slice(0, i).reverse()[0] || null;
+      }
+
+      list.replaceChildren(...MCW.groupPins(shown).map((g) => {
+        const gid = `mcw-g-${encodeURIComponent(g.key).replace(/%/g, "")}`.slice(0, 80);
+        return el(doc, "section", { class: "mcw-group", "aria-labelledby": gid },
+          el(doc, "h3", { class: "mcw-group-head", id: gid },
+            el(doc, "span", { class: "mcw-group-place", text: g.jurisdiction || "Unknown place" }),
+            el(doc, "span", { class: "mcw-group-code", text: g.codeTitle }),
+            el(doc, "span", { class: "mcw-group-count", "aria-label": `${g.pins.filter((p) => !p._undo).length} pinned`, text: String(g.pins.filter((p) => !p._undo).length) })),
+          el(doc, "ul", { class: "mcw-rows" }, ...g.pins.map((p) => (p._undo ? undoRow(undos.get(p.id)) : row(p)))));
+      }));
+
+      const n = pins.length;
+      empty.hidden = n > 0 || undos.size > 0;
+      noMatch.hidden = n === 0 || shown.length > 0;
+      filter.parentElement.hidden = n < 5;
+      if (n < 5 && filter.value) filter.value = "";
+      compareBtn.hidden = n < 2 && !picking;
+      pickbar.hidden = !picking;
+      footer.hidden = n === 0;
+      count.textContent = n ? `${n} pinned` : "";
+      tabCount.textContent = n ? String(n) : "";
+      if (lastCount != null && n > lastCount) {
+        tab.classList.add("is-bumped");
+        clearTimeout(tab._t);
+        tab._t = setTimeout(() => tab.classList.remove("is-bumped"), 1200);
+      }
+      lastCount = n;
+      tab.setAttribute("aria-label", `Open pins${n ? `, ${n} pinned` : ""}`);
+      tab.title = "Open pins (Alt+Shift+P)";
+      if (picking && n < 2) { picking = false; picked = []; compareBtn.setAttribute("aria-pressed", "false"); pickbar.hidden = true; }
       syncPicks();
-      if (removed && open) {
-        const target = findByKey(removed.key);
+
+      const pf = pendingFocus;
+      pendingFocus = null;
+      if (pf && open) {
+        const target = pf.next ? findByKey(nextAfter && { id: nextAfter, ctl: "toggle" }) : findByKey(pf);
         if (target) target.focus({ preventScroll: true });
         else focusInDrawer();
       } else if (hadFocus && !active.isConnected) restoreFocus(null, key);
     }
 
     // ---- Compare ----
-    function openCompare() {
-      const [a, b] = [...picked].map((id) => api.state.pins.find((p) => p.id === id)).filter(Boolean);
-      if (!a || !b) return;
-      const showDiff = el(doc, "input", { type: "checkbox" });
+    function tablesOf(pin) {
+      const frag = MCW.safeFragment(pin.html || "", doc);
+      const box = el(doc, "div", {});
+      box.append(frag);
+      return [...box.querySelectorAll("table")].filter((t) => !t.parentElement.closest("table"));
+    }
+    function openCompare(first, second, opener) {
+      let a = first;
+      let b = second;
+      const showDiff = el(doc, "input", { type: "checkbox", id: "mcw-diff" });
       const note = el(doc, "p", { class: "db-meta", "aria-live": "polite" });
-      const colA = el(doc, "div", { class: "mcw-col-body" });
-      const colB = el(doc, "div", { class: "mcw-col-body" });
-      const col = (pin, body) => el(doc, "section", { class: "mcw-col" },
+      const legend = el(doc, "span", { class: "mcw-legend", hidden: true },
+        el(doc, "span", {}, el(doc, "del", { class: "mcw-del", text: "struck" }), " only on the left"),
+        el(doc, "span", {}, el(doc, "ins", { class: "mcw-ins", text: "underlined" }), " only on the right"));
+      const cols = el(doc, "div", { class: "mcw-cols" });
+      const col = (pin, side, body) => el(doc, "section", { class: "mcw-col", "aria-label": `${side}: ${label(pin)}` },
         el(doc, "header", {},
-          el(doc, "span", { class: "mcw-juris", text: pin.jurisdiction }),
+          el(doc, "span", { class: "mcw-side", text: side }),
           el(doc, "span", { class: "mcw-num", text: pin.number }),
+          el(doc, "span", { class: "db-meta", text: pin.jurisdiction }),
           el(doc, "p", { class: "mcw-heading", text: pin.heading })),
         body);
-      let runs;
       const draw = () => {
-        colA.replaceChildren();
-        colB.replaceChildren();
+        const colA = el(doc, "div", { class: "mcw-col-body" });
+        const colB = el(doc, "div", { class: "mcw-col-body" });
+        legend.hidden = !showDiff.checked;
+        note.textContent = "";
         if (!showDiff.checked) {
           for (const [pin, body] of [[a, colA], [b, colB]]) {
             if (pin.html) body.append(MCW.safeFragment(pin.html, doc));
             else body.append(el(doc, "p", { class: "mcw-pre", text: pin.text || "" }));
           }
-          note.textContent = "";
-          return;
+        } else {
+          // Words are marked in the prose only; tables are shown as they are, below.
+          const runs = MCW.diffWords(MCW.proseOnly(a.text), MCW.proseOnly(b.text));
+          if (!runs) {
+            note.textContent = "These two sections are too different to mark word by word. Showing them side by side.";
+            colA.append(el(doc, "p", { class: "mcw-pre", text: MCW.proseOnly(a.text) }));
+            colB.append(el(doc, "p", { class: "mcw-pre", text: MCW.proseOnly(b.text) }));
+          } else {
+            const pa = el(doc, "p", { class: "mcw-pre" });
+            const pb = el(doc, "p", { class: "mcw-pre" });
+            for (const r of runs) {
+              if (r.op === "eq") { pa.append(r.text); pb.append(r.text); }
+              else if (r.op === "del") pa.append(el(doc, "del", { class: "mcw-del", text: r.text }));
+              else pb.append(el(doc, "ins", { class: "mcw-ins", text: r.text }));
+            }
+            colA.append(pa);
+            colB.append(pb);
+            const s = MCW.diffStats(runs);
+            note.textContent = `${s.removed} words only on the left, ${s.added} only on the right, ${s.same} the same.`;
+          }
+          for (const [pin, body] of [[a, colA], [b, colB]]) {
+            const tables = tablesOf(pin);
+            if (tables.length) body.append(el(doc, "p", { class: "db-meta mcw-tnote", text: "Tables are shown as is, not compared word by word." }), ...tables);
+          }
         }
-        if (runs === undefined) runs = MCW.diffWords(a.text || "", b.text || "");
-        if (!runs) {
-          note.textContent = "These two sections are too different to mark word by word. Showing them side by side.";
-          colA.append(el(doc, "p", { class: "mcw-pre", text: a.text || "" }));
-          colB.append(el(doc, "p", { class: "mcw-pre", text: b.text || "" }));
-          return;
-        }
-        const pa = el(doc, "p", { class: "mcw-pre" });
-        const pb = el(doc, "p", { class: "mcw-pre" });
-        for (const r of runs) {
-          if (r.op === "eq") { pa.append(r.text); pb.append(r.text); }
-          else if (r.op === "del") pa.append(el(doc, "del", { class: "mcw-del", text: r.text }));
-          else pb.append(el(doc, "ins", { class: "mcw-ins", text: r.text }));
-        }
-        colA.append(pa);
-        colB.append(pb);
-        const s = MCW.diffStats(runs);
-        note.textContent = `${s.removed} words only on the left, ${s.added} only on the right, ${s.same} the same.`;
+        cols.replaceChildren(col(a, "Left", colA), col(b, "Right", colB));
       };
       showDiff.addEventListener("change", draw);
+      const swap = el(doc, "button", { type: "button", class: "db-btn", onclick: () => { [a, b] = [b, a]; draw(); } },
+        el(doc, "span", { html: ICONS.swap }), "Swap sides");
+      compareDlg.extra.replaceChildren(swap);
       compareDlg.body.replaceChildren(
         el(doc, "div", { class: "mcw-compare-bar" },
-          el(doc, "label", { class: "db-check" }, showDiff, " Mark the differences"), note),
-        el(doc, "div", { class: "mcw-cols" }, col(a, colA), col(b, colB)));
+          el(doc, "label", { class: "db-check", for: "mcw-diff" }, showDiff, " Mark the differences"), legend, note),
+        cols);
       draw();
-      openDialog(compareDlg);
+      openDialog(compareDlg, opener);
     }
 
-    setWidth(api.state.settings.drawerWidth || 420, false);
-    setOpen(!!api.state.settings.drawerOpen, { save: false, focus: false });
+    setWidth(wanted, false);
+    setOpen(!!api.drawerOpen, { save: false, focus: false });
     render();
 
     return {

@@ -192,3 +192,33 @@ Deno.test("only https links survive safeUrl", () => {
   assertEquals(MCW.safeUrl(undefined), "");
   assert(!MCW.pinsToMarkdown([{ number: "1", heading: "x", url: "javascript:alert(1)", text: "t" }]).includes("javascript:"));
 });
+
+Deno.test("pins group by place and code, newest first", () => {
+  const pins = [
+    { id: "a", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", pinnedAt: 1 },
+    { id: "b", jurisdiction: "Scarsdale, NY", codeTitle: "Village Code", pinnedAt: 2 },
+    { id: "c", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", pinnedAt: 3 },
+  ];
+  const g = MCW.groupPins(pins);
+  assertEquals(g.map((x) => x.jurisdiction), ["Austin, TX", "Scarsdale, NY"]);
+  assertEquals(g[0].pins.map((p) => p.id), ["c", "a"]);
+});
+
+Deno.test("prose only drops the Markdown tables kept in section text", () => {
+  const text = "(A) Setbacks are 25 feet.\n\n|   | LA | RR |\n| --- | --- | --- |\n| Width | 100 | 100 |\n\n(B) Height is 35 feet.";
+  assertEquals(MCW.proseOnly(text), "(A) Setbacks are 25 feet.\n\n(B) Height is 35 feet.");
+});
+
+Deno.test("table size counts the table as copied", () => {
+  assertEquals(MCW.tableSize({ headers: ["", "LA", "RR"], rows: [["a", "1", "2"]] }), "3 columns · 1 row");
+});
+
+Deno.test("rich text export escapes our own fields and keeps saved markup", () => {
+  const pin = { number: "§ 1-2", heading: "Fences <b>", jurisdiction: "Austin, TX", codeTitle: "Code", url: "https://ecode360.com/1", html: "<p>Text</p>", text: "Text" };
+  const html = MCW.pinsToHtml([pin], "plain");
+  assert(html.includes("<h2>§ 1-2 Fences &lt;b&gt;</h2>"), html);
+  assert(html.includes("<p>Text</p>"), html);
+  assert(html.includes('<a href="https://ecode360.com/1">'), html);
+  const text = MCW.pinsToText([pin], "plain");
+  assert(text.startsWith("§ 1-2 Fences <b>\nAustin, TX Code § 1-2, Fences <b>."), text);
+});

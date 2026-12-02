@@ -8,11 +8,15 @@
   --font-display: "MCW Archivo", system-ui, sans-serif;
   --font-serif: "MCW Plex Serif", Georgia, "Times New Roman", serif;
   all: initial;
-  color-scheme: inherit;
 }
+/* all: initial resets color-scheme, so set it again per theme: scrollbars and form controls follow. */
+:host { color-scheme: dark; }
+:host([data-theme="light"]) { color-scheme: light; }
+@media (prefers-color-scheme: light) { :host([data-theme="system"]) { color-scheme: light; } }
 :host(.mcw-table-host) { display: block; }
+:host(.mcw-receipt-host) { display: contents; }
 
-.mcw-root, .mcw-bar, dialog {
+.mcw-root, .mcw-bar, .mcw-chip, .mcw-receipt, dialog {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -40,7 +44,82 @@
 .mcw-mini--icon { padding: 2px 5px; }
 /* A failed action: the button says what failed, in the danger color (the words carry it too). */
 .mcw-mini.is-failed, .mcw-mini.is-failed:hover { color: var(--danger); border-color: var(--danger); background: var(--raised); }
-.mcw-mini--icon:hover { color: var(--danger); }
+.mcw-mini--danger { color: var(--danger); border-color: transparent; background: transparent; box-shadow: none; }
+.mcw-mini--danger:hover { color: var(--danger); background: var(--raised-hover); }
+.db-btn--ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-soft); }
+.db-btn--ghost:hover { color: var(--ink); background: var(--raised-hover); }
+.db-btn.is-failed { color: var(--danger); }
+
+/* ---- Section chip: Pin and Cite joined, next to each heading ---------------------------- */
+/* The resting border is the soft rule color: the text labels already mark it as a control,
+   and the page stays quiet. Hover, focus and the pinned state bring the stronger edge. */
+.mcw-chip {
+  display: inline-flex; align-items: stretch; vertical-align: middle; margin-left: var(--space-2);
+  height: 24px; border: 1px solid var(--rule); border-radius: var(--radius-sm); background: var(--raised); overflow: hidden;
+}
+.mcw-chip:hover, .mcw-chip:focus-within { border-color: var(--line); }
+.mcw-chip-btn {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; min-width: 24px;
+  font: 500 var(--text-xs)/1 var(--font-sans); color: var(--ink-soft); cursor: pointer; white-space: nowrap;
+  transition: background var(--ease), color var(--ease);
+}
+.mcw-chip-btn + .mcw-chip-btn { border-left: 1px solid var(--rule); }
+.mcw-chip-btn:hover { background: var(--raised-hover); color: var(--ink); }
+.mcw-chip-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.mcw-chip-btn .ico { display: flex; }
+.mcw-chip-btn svg { width: 14px; height: 14px; flex: none; }
+.mcw-chip.is-pinned { border-color: var(--accent); }
+.mcw-chip.is-pinned .mcw-chip-btn:first-child { color: var(--accent); font-weight: 600; }
+.mcw-chip.is-pinned .mcw-chip-btn + .mcw-chip-btn { border-left-color: var(--accent); }
+.mcw-chip-btn.is-failed, .mcw-chip-btn.is-failed:hover { color: var(--danger); }
+.mcw-chip--sample { margin: 0; cursor: default; }
+.mcw-chip--sample .mcw-chip-btn { cursor: default; }
+.mcw-chip--sample .mcw-chip-btn:hover { background: none; color: var(--ink-soft); }
+
+/* ---- Citation receipt ------------------------------------------------------------------ */
+.mcw-receipt {
+  position: fixed; z-index: 2147483647; display: grid; gap: var(--space-2);
+  padding: var(--space-3); background: var(--raised); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--lift);
+  text-align: left; white-space: normal;
+}
+.mcw-receipt-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: var(--text-sm); }
+.mcw-receipt-text {
+  margin: 0; padding: var(--space-2) var(--space-3); background: var(--sunken); border: 1px solid var(--rule); border-radius: var(--radius-sm);
+  font: 13px/1.5 var(--font-serif); overflow-wrap: anywhere; max-height: 9em; overflow: auto; user-select: text;
+}
+.mcw-receipt-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.mcw-receipt-styles { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.mcw-receipt-styles button {
+  all: unset; box-sizing: border-box; min-height: 24px; padding: 3px 9px; cursor: pointer;
+  font: 500 var(--text-xs)/1.4 var(--font-sans); color: var(--ink-soft);
+}
+.mcw-receipt-styles button + button { border-left: 1px solid var(--line); }
+.mcw-receipt-styles button:hover { background: var(--raised-hover); color: var(--ink); }
+.mcw-receipt-styles button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.mcw-receipt-styles button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* ---- Table control: split button and a one-level menu -------------------------------- */
+.mcw-bar--table { position: relative; }
+.mcw-split { display: inline-flex; }
+.mcw-split .mcw-split-main { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.mcw-split .mcw-split-arrow { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; border-left: 0; padding: 2px 4px; }
+.mcw-split .mcw-split-arrow[aria-expanded="true"] { background: var(--raised-hover); color: var(--ink); }
+.mcw-mini .ico { display: flex; }
+.mcw-size { margin-left: var(--space-2); }
+.mcw-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 2147483646; min-width: 220px;
+  display: grid; padding: var(--space-1); background: var(--raised);
+  border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--lift);
+}
+.mcw-menu-item {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: 4px 8px;
+  border-radius: var(--radius-sm); font: 400 var(--text-sm)/1.2 var(--font-sans); color: var(--ink); cursor: pointer;
+}
+.mcw-menu-item .ico { display: flex; color: var(--ink-soft); }
+.mcw-menu-item svg { width: 14px; height: 14px; }
+.mcw-menu-item:hover, .mcw-menu-item:focus { background: var(--raised-hover); }
+.mcw-menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ---- The collapsed tab ------------------------------------------------------------- */
@@ -57,11 +136,13 @@
 .mcw-tab-mark { font: 600 var(--text-lg)/1 var(--font-serif); color: var(--accent); }
 .mcw-tab-count { font: 500 var(--text-xs)/1 var(--font-mono); color: var(--ink-soft); }
 .mcw-tab-count:empty { display: none; }
+/* After a pin, the count turns accent for a moment. Color only, no movement. */
+.mcw-tab.is-bumped .mcw-tab-count { color: var(--accent); font-weight: 500; }
 
 /* ---- The drawer ---------------------------------------------------------------------- */
 .mcw-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 2147483646;
-  width: 420px; max-width: 85vw;
+  width: 420px; max-width: 85vw; color-scheme: inherit;
   display: flex; flex-direction: column;
   background: var(--surface); color: var(--ink);
   border-left: 1px solid var(--line);
@@ -75,9 +156,83 @@
 .mcw-drawer .db-actions .db-btn:not(.db-btn--icon) { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
 .mcw-drawer .db-actions .db-btn svg { width: 14px; height: 14px; }
 .mcw-scroll { flex: 1; overflow: auto; padding: var(--space-3); display: grid; align-content: start; gap: var(--space-3); overscroll-behavior: contain; }
-.mcw-intro-title { font-size: var(--text-base); }
 .mcw-filter .db-input { min-height: 30px; }
-.mcw-list { display: grid; gap: var(--space-2); }
+.mcw-list { display: grid; gap: var(--space-3); }
+.mcw-grow { flex: 1; }
+
+/* Footer: where the pins live, and copying them all out. */
+.mcw-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-top: 1px solid var(--rule); background: var(--raised);
+}
+.mcw-foot-actions { display: flex; align-items: center; gap: var(--space-1); }
+.mcw-foot .db-btn { min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); }
+.mcw-foot .db-btn--icon { width: 28px; padding: 0; }
+.mcw-foot .db-btn svg { width: 14px; height: 14px; }
+
+/* Empty list and first run: one panel that shows the controls as they look on the page. */
+.mcw-empty {
+  display: grid; gap: var(--space-3); padding: var(--space-4);
+  background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md);
+}
+.mcw-empty h3 { font: 600 var(--text-base)/1.3 var(--font-serif); }
+.mcw-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.mcw-steps li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--space-3); align-items: start; color: var(--ink-soft); }
+.mcw-steps .mcw-chip { justify-self: start; }
+.mcw-empty .db-meta { margin: 0; }
+
+/* Compare mode bar. */
+.mcw-pickbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--raised);
+  border: 1px solid var(--accent); border-radius: var(--radius-md);
+}
+.mcw-pickbar .db-btn { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
+
+/* ---- Groups and rows ----------------------------------------------------------------- */
+.mcw-group { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md); overflow: hidden; box-shadow: inset 0 1px 0 var(--edge-hi); }
+.mcw-group-head {
+  display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2) var(--space-3) 6px;
+  border-bottom: 1px solid var(--rule); font: 400 var(--text-xs)/1.4 var(--font-mono);
+}
+.mcw-group-place { font-weight: 500; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.mcw-group-code { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcw-group-count { margin-left: auto; color: var(--muted); }
+.mcw-rows { list-style: none; margin: 0; padding: 0; }
+.mcw-row { border-bottom: 1px solid var(--rule); }
+.mcw-row:last-child { border-bottom: 0; }
+.mcw-row.is-picked { box-shadow: inset 3px 0 0 var(--accent); }
+.mcw-row-head { display: flex; align-items: flex-start; gap: var(--space-1); padding: 4px var(--space-1) 4px var(--space-1); }
+.mcw-row-head:hover { background: var(--raised-hover); }
+.mcw-row-toggle {
+  all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 32px; cursor: pointer;
+  display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: start; column-gap: var(--space-2);
+  padding: 6px var(--space-1); border-radius: var(--radius-sm); color: var(--ink);
+}
+.mcw-row-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.mcw-chev { display: flex; color: var(--muted); padding-top: 2px; }
+.mcw-chev svg { width: 14px; height: 14px; transition: transform var(--ease); }
+.mcw-row-toggle[aria-expanded="true"] .mcw-chev svg { transform: rotate(90deg); }
+.mcw-row .mcw-num { font: 500 13px/1.45 var(--font-mono); white-space: nowrap; }
+/* Headings stay as the code prints them, a little smaller, and clamp at two lines until opened. */
+.mcw-row .mcw-heading {
+  font: 600 12.5px/1.45 var(--font-serif); letter-spacing: 0.01em; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.mcw-row-toggle[aria-expanded="true"] .mcw-heading { -webkit-line-clamp: unset; display: block; }
+.mcw-quick { width: 28px; min-height: 28px; flex: none; margin-top: 2px; }
+.mcw-quick svg { width: 14px; height: 14px; }
+.mcw-pick { display: grid; place-items: center; min-width: 28px; min-height: 32px; cursor: pointer; }
+.mcw-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.mcw-row-body { display: grid; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) 34px; }
+.mcw-row-body > .db-meta { margin: 0; }
+.mcw-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+.mcw-row-actions .mcw-mini--danger { margin-left: auto; }
+.mcw-row--undo {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: 6px var(--space-2) 6px var(--space-3); background: var(--sunken); color: var(--ink-soft);
+}
+.mcw-row--undo .db-btn { min-height: 26px; padding: 3px 10px; font-size: var(--text-xs); }
 .mcw-nomatch { margin: 0; padding: var(--space-2); }
 /* Failures, shown on screen as well as read out. Bottom right, above the drawer. */
 .mcw-notice {
@@ -88,7 +243,8 @@
   box-shadow: var(--lift); font: var(--text-sm)/1.45 var(--font-sans);
 }
 .mcw-notice .db-led { margin-top: 6px; }
-.mcw-notice > span:nth-child(2) { flex: 1; }
+.mcw-notice-body { flex: 1; display: grid; gap: var(--space-2); justify-items: start; }
+.mcw-notice-body .db-btn { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
 .mcw-notice-close {
   display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0;
   background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--ink-soft); cursor: pointer;
@@ -100,40 +256,10 @@
 .mcw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 
-/* ---- Cards ------------------------------------------------------------------------------ */
-.mcw-card {
-  background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md);
-  box-shadow: inset 0 1px 0 var(--edge-hi);
-  padding: var(--space-3); display: grid; gap: var(--space-2);
-}
-.mcw-card.is-picked { border-color: var(--focus); }
-.mcw-card-head { display: flex; gap: var(--space-2); align-items: flex-start; }
-.mcw-pick { display: grid; place-items: center; min-width: 24px; min-height: 24px; cursor: pointer; }
-.mcw-pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.mcw-card-titles { min-width: 0; display: grid; gap: 2px; }
-.mcw-card-titles p { margin: 0; }
-.mcw-card-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
-.mcw-juris {
-  display: inline-block; padding: 0 6px; border-radius: var(--radius-sm);
-  background: var(--sunken); border: 1px solid var(--rule); color: var(--ink-soft);
-  font: 500 var(--text-xs)/1.6 var(--font-mono);
-}
-.mcw-num { font: 500 var(--text-sm) var(--font-mono); color: var(--ink); }
-.mcw-heading { font-family: var(--font-serif); font-weight: 600; overflow-wrap: anywhere; }
-.mcw-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-left: 32px; }
-.mcw-card details { padding-left: 32px; }
-.mcw-card summary {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 24px;
-  color: var(--ink-soft); cursor: pointer; font-size: var(--text-xs); list-style: none;
-}
-.mcw-card summary::-webkit-details-marker { display: none; }
-.mcw-card summary svg { width: 12px; height: 12px; transition: transform var(--ease); }
-.mcw-card details[open] summary svg { transform: rotate(90deg); }
-.mcw-card summary:hover { color: var(--ink); }
-
 /* Section text, readable at length: set in the serif, like a printed code. Tables stay in the sans. */
 .mcw-body, .mcw-col-body { font-family: var(--font-serif); font-size: 14px; line-height: 1.6; max-width: 70ch; overflow-wrap: anywhere; }
-.mcw-body { margin-top: var(--space-2); max-height: 60vh; overflow: auto; padding-right: var(--space-2); }
+.mcw-body { margin: 0; }
+.mcw-body .mcw-bar--table { margin: var(--space-2) 0 0; }
 .mcw-body p, .mcw-col-body p { margin: 0 0 0.6em; }
 .mcw-body table, .mcw-col-body table { border-collapse: collapse; font-family: var(--font-sans); font-size: var(--text-xs); margin: var(--space-2) 0; display: block; overflow-x: auto; max-width: 100%; }
 .mcw-body th, .mcw-body td, .mcw-col-body th, .mcw-col-body td { border: 1px solid var(--rule); padding: 3px 6px; vertical-align: top; text-align: left; }
@@ -149,7 +275,7 @@ dialog.db-dialog { position: fixed; margin: auto; }
   background: var(--sunken); border: 1px solid var(--rule); border-radius: var(--radius-sm);
   font: var(--text-xs)/1.5 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere;
 }
-.mcw-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.mcw-btnrow { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 dialog p { margin: 0; }
 dialog section > .db-btn { justify-self: start; }
 .db-brand .db-meta { white-space: nowrap; }
@@ -163,8 +289,17 @@ dialog section > .db-btn { justify-self: start; }
 .mcw-cols { display: grid; grid-template-columns: 1fr 1fr; }
 .mcw-col { min-width: 0; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-3); }
 .mcw-col + .mcw-col { border-left: 1px solid var(--rule); }
-.mcw-col header { display: grid; gap: 2px; justify-items: start; }
 .mcw-col header p { margin: 0; }
+.mcw-col header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); }
+.mcw-col header .mcw-heading { flex-basis: 100%; }
+.mcw-side { font: 500 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mcw-col .mcw-num { font: 500 var(--text-sm) var(--font-mono); }
+.mcw-col .mcw-heading { font-family: var(--font-serif); font-weight: 600; }
+.mcw-legend { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); font: var(--text-xs) var(--font-mono); color: var(--muted); }
+.mcw-tnote { margin: var(--space-3) 0 0 !important; padding-top: var(--space-2); border-top: 1px dashed var(--rule); }
+.mcw-dialog-extra { margin-left: auto; margin-right: var(--space-2); display: flex; }
+.mcw-dialog-extra .db-btn { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
+.mcw-dialog-extra .db-btn svg { width: 14px; height: 14px; }
 @media (max-width: 720px) { .mcw-cols { grid-template-columns: 1fr; } .mcw-col + .mcw-col { border-left: 0; border-top: 1px solid var(--rule); } }
 
 /* Differences: color plus a line, never color alone (core 4.4). */

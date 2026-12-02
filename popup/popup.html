@@ -15,24 +15,34 @@
       <h1>Easement</h1>
     </div>
     <nav class="db-actions" aria-label="Main actions">
-      <button class="db-btn db-btn--icon" type="button" id="open-about" aria-label="About" title="About"></button>
       <button class="db-btn db-btn--icon" type="button" id="open-settings" aria-label="Settings" title="Settings"></button>
     </nav>
   </header>
 
   <main class="pop">
     <section id="on-site" hidden>
-      <p class="db-status" role="status"><span class="db-led db-led--ok"></span><span id="site-name">Ready on this page</span></p>
+      <p class="pop-status" role="status"><span class="db-led db-led--ok"></span><span id="site-name">On for this page</span></p>
       <button class="db-btn db-btn--primary" type="button" id="toggle">Open your pins</button>
-      <p class="db-meta">Shortcut: <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></p>
     </section>
-    <section id="off-site" class="db-empty" hidden>
-      <span class="db-label" aria-hidden="true">Not a code page</span>
-      <strong>Works on Municode and eCode360.</strong>
-      <span>Open a city or county code there, and Pin and Cite buttons appear next to each section.</span>
+    <section id="needs-reload" hidden>
+      <p class="pop-status" role="status"><span class="db-led db-led--warn"></span><span>Not running on this tab yet</span></p>
+      <p class="pop-lead"><strong>Reload this page to start.</strong> Tabs opened before you installed Easement need one reload.</p>
+      <button class="db-btn db-btn--primary" type="button" id="reload">Reload page</button>
     </section>
-    <p class="db-soft" id="pin-count"></p>
+    <section id="off-site" hidden>
+      <p class="pop-lead"><strong>Works on Municode and eCode360.</strong> Open a city or county code there, and Pin and Cite appear next to each section.</p>
+    </section>
+    <section id="recent" class="pop-recent" hidden aria-labelledby="recent-title">
+      <div class="pop-recent-head"><h2 id="recent-title">Recent pins</h2><span id="recent-count" class="db-meta"></span></div>
+      <ul id="recent-list"></ul>
+      <p id="recent-note" class="db-meta pop-note" aria-live="polite"></p>
+    </section>
   </main>
+
+  <footer class="pop-foot" id="foot">
+    <span class="db-meta" id="pin-count"></span>
+    <button class="db-btn db-btn--ghost" type="button" id="copy-all" hidden><span id="copy-all-icon"></span><span class="lbl">Copy all</span></button>
+  </footer>
 
   <!-- Settings and About are views that take the place of the main one, not modal dialogs:
        Chrome sizes a popup to its page (600 px at most), and a dialog doesn't make the page taller. -->
@@ -53,6 +63,7 @@
 
   <script src="../lib/core.js"></script>
   <script src="../lib/panels.js"></script>
+  <script src="../content/dom.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

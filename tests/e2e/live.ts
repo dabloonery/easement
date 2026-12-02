@@ -77,20 +77,22 @@ const H = `
   await p.key("Enter", "Enter", 13);
   check("Drawer: opening it with no pins puts focus inside it", await p.until(`${H} return inDrawer()`, 3000),
     await p.evaluate(`${H} return String(drawer().activeElement?.outerHTML).slice(0, 80)`));
-  await p.evaluate(`${H} [...drawer().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Got it').focus();`);
-  await p.key("Enter", "Enter", 13);
-  check("Drawer: Got it keeps focus inside the drawer", await p.until(`${H} return inDrawer() && drawer().querySelector('.db-intro').hidden`, 3000),
-    await p.evaluate(`${H} return String(drawer().activeElement?.outerHTML).slice(0, 80)`));
+  const emptyState = await p.evaluate(`${H} const e = drawer().querySelector('.mcw-empty'); return !e.hidden && e.querySelectorAll('.mcw-steps li').length === 3 && !drawer().querySelector('.db-intro');`);
+  check("Drawer: first run is one empty state that shows the three controls", emptyState);
   await p.key("Escape", "Escape", 27);
   await p.until(`${H} return !drawer().querySelector('.mcw-root').classList.contains('is-open')`, 3000);
 
   const md = await p.evaluate(`${H}
     const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-492SIDERE'));
-    click(host.shadowRoot, 'Markdown');
+    click(host.shadowRoot, 'More ways to copy this table');
+    if (host.shadowRoot.querySelector('[role=menu]').hidden) throw new Error('menu did not open');
+    if (host.shadowRoot.activeElement?.getAttribute('role') !== 'menuitem') throw new Error('focus not in menu');
+    click(host.shadowRoot, 'Copy as Markdown');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   check("Municode: site table copies as Markdown with headers", md.startsWith("|   | LA | RR | SF-1 | CH [12] |\n| --- |"), md.slice(0, 120));
   check("Municode: footnotes kept as [n]", md.includes("CH [12]"), md.slice(0, 400));
+  check("Municode: table menu closes after a choice", await p.evaluate(`const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-492SIDERE')); return host.shadowRoot.querySelector('[role=menu]').hidden;`));
 
   const tsv = await p.evaluate(`${H}
     const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS'));
@@ -99,29 +101,36 @@ const H = `
     return clip();`);
   const lines = tsv.split("\n");
   check("Municode: use table copies for Excel without the title rows", lines[0] === "\tLA\tRR\tSF-1\tSF-2" && lines[1].startsWith("RESIDENTIAL USES\t") && lines.length === 6, JSON.stringify(lines.slice(0, 2)));
+  const size = await p.evaluate(`const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS')); return host.shadowRoot.querySelector('.mcw-size').textContent;`);
+  check("Municode: table shows its size as copied", size === "5 columns · 5 rows", size);
   check("Municode: use table rows keep column count", lines.every((l: string) => l.split("\t").length === lines[0].split("\t").length), "ragged rows");
 
   const cite = await p.evaluate(`${H}
     click(barFor('§ 25-2-492').shadowRoot, 'Cite');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
+  const receipt = await p.evaluate(`const r = document.querySelector('.mcw-receipt-host')?.shadowRoot?.querySelector('.mcw-receipt'); return r && !r.hidden ? r.querySelector('.mcw-receipt-text').textContent : '';`);
+  check("Municode: Cite shows a receipt with exactly what was copied", receipt === cite, receipt);
+  await p.key("Escape", "Escape", 27);
+  check("Municode: Escape closes the receipt", await p.until(`return document.querySelector('.mcw-receipt-host').shadowRoot.querySelector('.mcw-receipt').hidden`, 2000));
   check("Municode: citation names the city, code and section", cite.startsWith("Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS. https://library.municode.com/tx/austin/codes/land_development_code?nodeId="), cite);
 
   await p.evaluate(`${H} click(barFor('§ 25-2-492').shadowRoot, 'Pin');`);
   check("Municode: pin shows in the drawer tab", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '1'`));
-  check("Municode: pin button turns into Unpin", await p.until(`${H} return barFor('§ 25-2-492').shadowRoot.querySelector('[aria-pressed="true"]') !== null`));
+  check("Municode: Pin turns into a pressed Pinned toggle", await p.until(`${H} const b = barFor('§ 25-2-492').shadowRoot.querySelector('[aria-pressed="true"]'); return !!b && b.textContent.trim() === 'Pinned'`));
   check("Municode: sections loaded later get buttons too", await p.until(`return !!barFor('§ 25-2-493')`.replace('return', `${H} return`)));
   await p.evaluate(`${H} click(barFor('§ 25-2-493').shadowRoot, 'Pin');`);
   await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '2'`);
 
   await p.evaluate(`${H} drawer().querySelector('.mcw-tab').click();`);
-  check("Municode: drawer opens with two cards", await p.until(`${H} return drawer().querySelectorAll('.mcw-card').length === 2`));
+  check("Municode: drawer opens with two rows in one group", await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 2 && drawer().querySelectorAll('.mcw-group').length === 1`));
   const card = await p.evaluate(`${H}
-    const cardEl = [...drawer().querySelectorAll('.mcw-card')].find((c) => c.textContent.includes('25-2-492'));
-    cardEl.querySelector('summary').click();
+    const rowEl = [...drawer().querySelectorAll('.mcw-row')].find((c) => c.textContent.includes('25-2-492'));
+    rowEl.querySelector('[data-ctl=toggle]').click();
     await new Promise((r) => setTimeout(r, 300));
-    return { juris: cardEl.querySelector('.mcw-juris').textContent, tables: cardEl.querySelectorAll('.mcw-body table').length, bars: cardEl.querySelectorAll('.mcw-body .mcw-bar--table').length, version: cardEl.querySelector('.db-meta')?.textContent };`);
-  check("Municode: card shows jurisdiction", card.juris === "Austin, TX", JSON.stringify(card));
+    return { juris: rowEl.closest('.mcw-group').querySelector('.mcw-group-place').textContent, expanded: rowEl.querySelector('[data-ctl=toggle]').getAttribute('aria-expanded'), tables: rowEl.querySelectorAll('.mcw-body table').length, bars: rowEl.querySelectorAll('.mcw-body .mcw-bar--table').length, version: rowEl.querySelector('.mcw-row-body > .db-meta')?.textContent, open: rowEl.querySelector('[data-ctl=open]')?.textContent };`);
+  check("Municode: group header shows jurisdiction", card.juris === "Austin, TX", JSON.stringify(card));
+  check("Municode: opening a row shows its actions", card.expanded === "true" && /^Open on Municode/.test(card.open || ""), JSON.stringify(card));
   check("Municode: saved copy renders its table with buttons", card.tables >= 1 && card.bars >= 1, JSON.stringify(card));
   check("Municode: version is picked up", /Version .*20\d\d/.test(card.version || ""), JSON.stringify(card));
   await p.shot("municode-drawer");
@@ -134,6 +143,7 @@ const H = `
 {
   const p = await openPage(ECODE);
   check("eCode360: section buttons appear", await p.until(`return document.querySelectorAll('.mcw-bar-host').length >= 3`));
+  check("Drawer: open state is per tab, so a new tab starts closed", await p.until(`${H} return !!drawer() && !drawer().querySelector('.mcw-root').classList.contains('is-open')`, 3000));
   await p.until(`return document.querySelector('[id="38968864"] .mcw-bar-host')`, 5000);
   await new Promise((r) => setTimeout(r, 800));
   const placed = await p.evaluate(`return [...document.querySelectorAll('.mcw-bar-host')].map((b) => b.closest('.contentTitle').id + '>' + b.parentElement.className)`);
@@ -150,6 +160,16 @@ const H = `
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   check("eCode360: citation", cite === "East Greenbush, NY Code § 57-2, Scope. https://ecode360.com/38968842", cite);
+  const restyled = await p.evaluate(`
+    const r = document.querySelector('.mcw-receipt-host').shadowRoot;
+    [...r.querySelectorAll('.mcw-receipt-styles button')].find((b) => b.textContent === 'Bluebook-style').click();
+    await new Promise((res) => setTimeout(res, 300));
+    const text = await navigator.clipboard.readText();
+    const shown = r.querySelector('.mcw-receipt-text').textContent;
+    [...r.querySelectorAll('.mcw-receipt-styles button')].find((b) => b.textContent === 'Plain').click();
+    await new Promise((res) => setTimeout(res, 300));
+    return { text, shown };`);
+  check("eCode360: changing the style in the receipt copies again", restyled.text.startsWith("East Greenbush, N.Y., Code § 57-2 (") && restyled.shown === restyled.text, JSON.stringify(restyled));
 
   await p.evaluate(`${H} click(barFor('§ 57-2').shadowRoot, 'Pin');`);
   check("eCode360: pins from another site add up", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '3'`));
@@ -194,27 +214,36 @@ const H = `
 
   // Compare the two Municode sections... and switch the diff on.
   await p.evaluate(`${H} drawer().querySelector('.mcw-tab').click();`);
-  await p.until(`${H} return drawer().querySelectorAll('.mcw-card').length === 3`);
+  await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 3 && drawer().querySelectorAll('.mcw-group').length === 2`);
+  check("Drawer: no compare checkboxes until Compare is pressed", await p.evaluate(`${H} return drawer().querySelectorAll('[data-ctl=pick]').length === 0`));
   const cmp = await p.evaluate(`${H}
-    const boxes = [...drawer().querySelectorAll('.mcw-card')].filter((c) => /25-2-49[23]/.test(c.textContent)).map((c) => c.querySelector('input[type=checkbox]'));
-    boxes[0].click(); boxes[1].click();
-    await new Promise((r) => setTimeout(r, 100));
     click(drawer(), 'Compare');
+    await new Promise((r) => setTimeout(r, 100));
+    const bar = drawer().querySelector('.mcw-pickbar');
+    const boxes = [...drawer().querySelectorAll('.mcw-row')].filter((c) => /25-2-49[23]/.test(c.textContent)).map((c) => c.querySelector('[data-ctl=pick]'));
+    boxes[0].click();
+    const one = bar.textContent;
+    boxes[1].click();
+    await new Promise((r) => setTimeout(r, 100));
+    bar.querySelector('.db-btn--primary').click();
     const dlg = drawer().querySelector('dialog[open]');
     const before = dlg ? dlg.querySelectorAll('.mcw-col').length : 0;
     dlg.querySelector('.mcw-compare-bar input').click();
     await new Promise((r) => setTimeout(r, 300));
-    return { before, marks: dlg.querySelectorAll('ins, del').length, note: dlg.querySelector('.mcw-compare-bar .db-meta').textContent };`);
+    return { one, before, marks: dlg.querySelectorAll('ins, del').length, pipes: [...dlg.querySelectorAll('ins, del')].some((x) => x.textContent.includes('|')),
+      tables: dlg.querySelectorAll('.mcw-tnote').length, note: dlg.querySelector('.mcw-compare-bar .db-meta').textContent };`);
+  check("Compare: pick mode counts the picks", /1 of 2/.test(cmp.one), JSON.stringify(cmp));
   check("Compare: two columns side by side", cmp.before === 2, JSON.stringify(cmp));
   check("Compare: differences are marked", cmp.marks > 0 && /only on the left/.test(cmp.note), JSON.stringify(cmp));
+  check("Compare: tables are shown as tables, not diffed as pipes", !cmp.pipes && cmp.tables >= 1, JSON.stringify(cmp));
   await p.shot("compare");
-  await p.evaluate(`${H} drawer().querySelector('dialog[open]').close(); click(drawer(), 'Settings');`);
+  await p.evaluate(`${H} drawer().querySelector('dialog[open]').close(); click(drawer(), 'Cancel'); click(drawer(), 'Settings');`);
   await wait(300);
   await p.shot("settings");
   check("Settings: opens from the drawer", await p.evaluate(`${H} return !!drawer().querySelector('dialog[open] .mcw-preview')`));
 
   // Changing a setting rebuilds the cards; closing the dialog must still leave focus in the drawer.
-  await p.evaluate(`${H} [...drawer().querySelectorAll('.mcw-card .mcw-mini')].find((b) => b.dataset.ctl === 'text').focus(); click(drawer(), 'Settings'); return true;`);
+  await p.evaluate(`${H} drawer().querySelector('dialog[open]')?.close(); drawer().querySelector('.mcw-row [data-ctl=quickcite]').focus(); click(drawer(), 'Settings'); return true;`);
   await wait(200);
   await p.evaluate(`${H} [...drawer().querySelectorAll('dialog[open] input[type=radio]')].find((i) => i.value === 'bluebook').click(); return true;`);
   await wait(300);
@@ -223,11 +252,22 @@ const H = `
     await p.evaluate(`${H} return String(drawer().activeElement?.outerHTML).slice(0, 80)`));
   await p.evaluate(`${H} click(drawer(), 'Settings'); await new Promise((r) => setTimeout(r, 200)); [...drawer().querySelectorAll('dialog[open] input[type=radio]')].find((i) => i.value === 'plain').click(); drawer().querySelector('dialog[open]').close(); return true;`);
 
-  // Removing a pin from the keyboard moves focus to the next card instead of dropping it.
-  await p.evaluate(`${H} const b = drawer().querySelector('.mcw-card [data-ctl="remove"]'); b.focus(); return true;`);
+  // Removing a pin from the keyboard leaves an Undo row with focus on it; Undo brings the pin back.
+  const removeOne = async () => {
+    await p.evaluate(`${H} const t = drawer().querySelector('.mcw-row [data-ctl=toggle]'); if (t.getAttribute('aria-expanded') !== 'true') t.click(); await new Promise((r) => setTimeout(r, 100)); drawer().querySelector('.mcw-row [data-ctl="remove"]').focus(); return true;`);
+    await p.key("Enter", "Enter", 13);
+  };
+  await removeOne();
+  check("Drawer: removing a pin leaves Undo, with focus on it", await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]:not(.mcw-row--undo)').length === 2 && drawer().activeElement?.dataset.ctl === 'undo'`, 4000),
+    await p.evaluate(`${H} return drawer().querySelectorAll('.mcw-row').length + ' ' + String(drawer().activeElement?.outerHTML).slice(0, 80)`));
   await p.key("Enter", "Enter", 13);
-  check("Drawer: removing a pin keeps focus on the next card", await p.until(`${H} return drawer().querySelectorAll('.mcw-card').length === 2 && drawer().activeElement?.matches('.mcw-pick input')`, 4000),
-    await p.evaluate(`${H} return drawer().querySelectorAll('.mcw-card').length + ' ' + String(drawer().activeElement?.outerHTML).slice(0, 80)`));
+  check("Drawer: Undo brings the pin back, with focus on its row", await p.until(`${H} return drawer().querySelectorAll('.mcw-row--undo').length === 0 && drawer().querySelectorAll('.mcw-row[data-id]').length === 3 && drawer().activeElement?.dataset.ctl === 'toggle'`, 4000),
+    await p.evaluate(`${H} return drawer().querySelectorAll('.mcw-row').length + ' ' + String(drawer().activeElement?.outerHTML).slice(0, 80)`));
+  await removeOne();
+  await p.until(`${H} return drawer().activeElement?.dataset.ctl === 'undo'`, 3000);
+  await p.evaluate(`${H} drawer().activeElement.blur(); return true;`);
+  check("Drawer: without Undo the removal sticks after 8 seconds", await p.until(`${H} return drawer().querySelectorAll('.mcw-row--undo').length === 0 && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 12000));
+  await p.shot("drawer-rows");
 }
 
 // ---- Popup ------------------------------------------------------------------------------------
@@ -240,7 +280,9 @@ const H = `
     await c.send("Emulation.setDeviceMetricsOverride", { width: 340, height: 600, deviceScaleFactor: 1, mobile: false }, sessionId);
     await wait(1200);
     const r = await c.send("Runtime.evaluate", { expression: `document.querySelector('#pin-count').textContent + ' | ' + !document.querySelector('#off-site').hidden`, returnByValue: true }, sessionId);
-    check("Popup: shows the pin count and the off-site note", r.result.value === "2 sections pinned, saved in this browser. | true", r.result.value);
+    check("Popup: shows the pin count and the off-site note", r.result.value === "2 pinned, saved in this browser | true", r.result.value);
+    const recent = (await c.send("Runtime.evaluate", { expression: `document.querySelectorAll('#recent-list li').length + ' ' + !!document.querySelector('#recent-list button[aria-label^="Copy citation for"]') + ' ' + !document.querySelector('#copy-all').hidden`, returnByValue: true }, sessionId)).result.value;
+    check("Popup: lists recent pins with Cite, and Copy all", recent === "2 true true", recent);
     // Settings is a view in the popup itself, so Chrome grows the popup to fit (up to 600 px).
     await c.send("Runtime.evaluate", { expression: `document.querySelector('#open-settings').focus(); document.querySelector('#open-settings').click()`, userGesture: true }, sessionId);
     await wait(300);
@@ -251,7 +293,10 @@ const H = `
     await wait(200);
     const back = (await c.send("Runtime.evaluate", { expression: `document.querySelector('#settings').hidden + ' ' + document.activeElement.id`, returnByValue: true }, sessionId)).result.value;
     check("Popup: Escape goes back, with focus on the Settings button", back === "true open-settings", back);
-    await c.send("Runtime.evaluate", { expression: `document.querySelector('#open-about').click()`, userGesture: true }, sessionId);
+    await c.send("Runtime.evaluate", { expression: `document.querySelector('#open-settings').click(); [...document.querySelectorAll('#settings button')].find((b) => b.textContent === 'About Easement').click()`, userGesture: true }, sessionId);
+    await wait(300);
+    const about = (await c.send("Runtime.evaluate", { expression: `!document.querySelector('#about').hidden && [...document.querySelectorAll('#about a')].some((a) => a.href.includes('github.com/dabloonery/easement/issues'))`, returnByValue: true }, sessionId)).result.value;
+    check("Popup: About opens from Settings, with a feedback link", about === true, String(about));
     await wait(300);
     const { data } = await c.send("Page.captureScreenshot", { format: "png" }, sessionId);
     await Deno.writeFile(`${SHOTS}/popup-about.png`, Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)));

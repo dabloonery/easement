@@ -7,9 +7,10 @@ const DEFAULT_SETTINGS = {
   includeLink: true,
   theme: "system", // "dark" | "light" | "system"
   drawerWidth: 420,
-  drawerOpen: false,
-  introDone: false,
 };
+// Whether the drawer is open is kept per tab, in session storage (cleared when the browser closes),
+// so opening your pins on one tab doesn't cover the next code page you open.
+const drawerKey = (tabId) => `drawer:${tabId}`;
 const STORAGE_VERSION = 1;
 const HOSTS = ["https://library.municode.com/*", "https://ecode360.com/*", "https://*.ecode360.com/*"];
 
@@ -27,14 +28,30 @@ function serial(fn) {
 }
 
 const HANDLERS = {
-  async getState() {
-    return getAll();
+  async getState(_payload, sender) {
+    const all = await getAll();
+    const tabId = sender?.tab?.id;
+    if (tabId != null) all.drawerOpen = !!(await chrome.storage.session.get(drawerKey(tabId)))[drawerKey(tabId)];
+    return all;
   },
-  async pin(pin) {
+  async drawer({ open }, sender) {
+    const tabId = sender?.tab?.id;
+    if (tabId == null) return {};
+    if (open) await chrome.storage.session.set({ [drawerKey(tabId)]: true });
+    else await chrome.storage.session.remove(drawerKey(tabId));
+    return {};
+  },
+  async openShortcuts() {
+    await chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+    return {};
+  },
+  async pin(payload) {
+    const { restore, ...pin } = payload || {};
     if (!pin || typeof pin.id !== "string" || !/^https:\/\//.test(String(pin.url || ""))) throw new Error("Couldn't read that section.");
     const { pins } = await getAll();
     const rest = pins.filter((p) => p.id !== pin.id);
-    rest.push({ ...pin, pinnedAt: Date.now() });
+    // Undo puts a removed pin back where it was, so it keeps its original time.
+    rest.push({ ...pin, pinnedAt: restore && Number(pin.pinnedAt) ? Number(pin.pinnedAt) : Date.now() });
     await chrome.storage.local.set({ pins: rest });
     return { count: rest.length };
   },
@@ -56,10 +73,10 @@ const HANDLERS = {
   },
 };
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   const handler = HANDLERS[msg?.type];
   if (!handler) return false;
-  serial(() => handler(msg.payload || {}))
+  serial(() => handler(msg.payload || {}, sender))
     .then((data) => reply({ ok: true, data }))
     .catch((err) => {
       const quota = /quota/i.test(String(err?.message));
@@ -86,6 +103,8 @@ const tell = (tabId, type) => chrome.tabs.sendMessage(tabId, { type }).catch(() 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "mcw-cite-selection" && tab?.id) tell(tab.id, "citeSelection");
 });
+
+chrome.tabs.onRemoved.addListener((tabId) => { chrome.storage.session.remove(drawerKey(tabId)).catch(() => {}); });
 
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "toggle-pins") return;

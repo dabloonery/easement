@@ -29,16 +29,19 @@ Standing rules:
 - `content/adapters.js`: one adapter per publisher. Everything that depends on a site's markup is
   here, with the date it was last checked against the live site. Update the fixtures in
   `tests/e2e/fixtures/` when a site changes.
-- `content/ui.js`: the buttons next to headings and tables, and the drawer. All inside shadow
+- `content/ui.js`: the Pin and Cite chip next to headings, the citation receipt, the table split
+  button, and the drawer (pins grouped by place and code, Compare as a pick mode, Undo after removing). All inside shadow
   roots. `styles/page.css` is their stylesheet; `tokens.css` is rewritten from `:root` to `:host`
   at load.
 - `content/main.js`: wires it together, watches for sections loaded on scroll, syncs with storage.
 - `background.js`: the only writer to `chrome.storage.local` (queued, so two tabs can't undo each
   other), the right-click "Copy with citation" item and the `Alt+Shift+P` shortcut.
-- `popup/`: open the drawer on this tab, Settings, About.
+- `popup/`: open the drawer on this tab (or Reload page where Easement isn't running yet), recent pins
+  with Cite, Copy all, Settings and About.
 
 Storage: `pins` (array of pinned sections, each with sanitized `html` and plain `text`),
-`settings`, `storageVersion`. Shape changes bump `STORAGE_VERSION` in `background.js`.
+`settings`, `storageVersion`. Whether the drawer is open is kept per tab in `chrome.storage.session`
+(`drawer:<tabId>`). Shape changes bump `STORAGE_VERSION` in `background.js`.
 
 ## Adding a publisher
 

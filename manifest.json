@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Easement: Pin and Cite Municipal Codes",
   "short_name": "Easement",
-  "version": "0.1.0",
-  "version_name": "0.1.0-dev",
-  "description": "Pin code sections side by side, copy clean citations, and export zoning tables to Excel, Markdown or CSV on Municode and eCode360.",
+  "version": "1.0.0",
+  "version_name": "1.0.0-dev",
+  "description": "Pin code sections side by side, copy clean citations, and copy zoning tables straight into Excel, right on Municode and eCode360.",
   "minimum_chrome_version": "130",
   "homepage_url": "https://dabloonery.com",
   "icons": {
