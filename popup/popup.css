@@ -1,14 +1,40 @@
 /* Popup layout. Shared pieces come from components.css. */
 body { width: 340px; }
 .pop { padding: var(--space-4); display: grid; gap: var(--space-3); }
-.pop section { display: grid; gap: var(--space-2); justify-items: start; }
+.pop > section { display: grid; gap: var(--space-3); justify-items: start; }
 .pop p { margin: 0; }
+.pop-status { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--text-xs) var(--font-mono); color: var(--ink-soft); }
+.pop-lead { color: var(--ink-soft); }
+.pop-lead strong { display: block; color: var(--ink); font-weight: 600; }
+.db-btn--ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-soft); }
+.db-btn--ghost:hover { color: var(--ink); background: var(--raised-hover); }
+/* Recent pins: a citation away, wherever you're writing. */
+.pop > .pop-recent { display: block; justify-self: stretch; background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md); }
+.pop-recent-head { display: flex; justify-content: space-between; align-items: baseline; padding: 6px var(--space-3); border-bottom: 1px solid var(--rule); }
+.pop-recent-head h2 { font: 500 var(--text-xs) var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.pop-recent ul { list-style: none; margin: 0; padding: 0; }
+.pop-recent li { display: flex; align-items: center; gap: var(--space-1); padding: 4px var(--space-1) 4px var(--space-3); border-bottom: 1px solid var(--rule); }
+.pop-recent li:last-child { border-bottom: 0; }
+.pop-pin { flex: 1; min-width: 0; display: grid; }
+.pop-pin-line { display: flex; gap: var(--space-2); align-items: baseline; }
+.pop-num { font: 500 13px var(--font-mono); white-space: nowrap; }
+.pop-place { font: var(--text-xs) var(--font-mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-heading { font: 600 12px/1.4 var(--font-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pop-copied { font: var(--text-xs) var(--font-mono); color: var(--ok); }
+.pop-recent .db-btn--icon { width: 28px; min-height: 28px; flex: none; }
+.pop-recent .db-btn--icon svg { width: 14px; height: 14px; }
+.pop-note { padding: 0 var(--space-3); overflow-wrap: anywhere; }
+.pop-note:not(:empty) { padding: 6px var(--space-3); border-top: 1px solid var(--rule); }
+.pop-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-top: 1px solid var(--rule); background: var(--raised); min-height: 40px; }
+.pop-foot .db-btn { min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); }
+.pop-foot .db-btn svg { width: 14px; height: 14px; }
+#copy-all-icon { display: flex; }
 .mcw-preview {
   margin: 0; padding: var(--space-2) var(--space-3);
   background: var(--sunken); border: 1px solid var(--rule); border-radius: var(--radius-sm);
   font: var(--text-xs)/1.5 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere;
 }
-.mcw-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.mcw-btnrow { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 /* The wordmark: IBM Plex Serif Bold in spaced caps, to match the § mark. */
 .db-brand h1, .mcw-about-name { font-family: var(--font-serif); font-stretch: normal; font-weight: 700; font-size: 15px; line-height: 1; text-transform: uppercase; letter-spacing: 0.09em; margin-right: -0.09em; }
 /* Center the ribbon on the caps: the mark is a block, not an inline image sitting on the baseline. */

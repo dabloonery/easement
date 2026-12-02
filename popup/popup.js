@@ -1,12 +1,14 @@
-// Toolbar popup: open the drawer on this tab, Settings and About.
+// Toolbar popup: open the drawer on this tab (or reload a tab Easement isn't running on yet),
+// recent pins with a Cite button each, copying all pins out, Settings and About.
 "use strict";
 const MCW = globalThis.MCW;
 const $ = (s) => document.querySelector(s);
 const send = (type, payload) => chrome.runtime.sendMessage({ type, payload }).then((r) => (r?.ok ? r.data : Promise.reject(new Error(r?.error))));
+const RECENT = 5;
 
 $("#mark").innerHTML = MCW.markSvg(18);
-$("#open-about").innerHTML = MCW.ICONS.info;
 $("#open-settings").innerHTML = MCW.ICONS.gear;
+$("#copy-all-icon").innerHTML = MCW.ICONS.copy;
 for (const b of document.querySelectorAll("[data-back]")) b.innerHTML = MCW.ICONS.back;
 
 let state = { pins: [], settings: {} };
@@ -14,79 +16,154 @@ let state = { pins: [], settings: {} };
 // One view at a time: the main one, Settings or About. Back (or Escape) returns to the main view
 // and puts focus back on the button that opened the view.
 let opener = null;
+const mainParts = () => [$(".pop"), $("#foot")];
 function showView(view, from) {
   opener = from || opener;
-  $(".pop").hidden = true;
+  for (const m of mainParts()) m.hidden = true;
   for (const v of document.querySelectorAll(".view")) v.hidden = v !== view;
-  for (const b of [$("#open-about"), $("#open-settings")]) b.setAttribute("aria-pressed", String(b === opener));
+  $("#open-settings").setAttribute("aria-pressed", String(view === $("#settings")));
   scrollTo(0, 0);
   view.querySelector("h2").focus();
 }
 function showMain() {
   for (const v of document.querySelectorAll(".view")) v.hidden = true;
-  $(".pop").hidden = false;
-  for (const b of [$("#open-about"), $("#open-settings")]) b.setAttribute("aria-pressed", "false");
+  for (const m of mainParts()) m.hidden = false;
+  $("#open-settings").setAttribute("aria-pressed", "false");
   opener?.focus();
   opener = null;
 }
-for (const b of document.querySelectorAll("[data-back]")) b.addEventListener("click", showMain);
+for (const b of document.querySelectorAll("[data-back]")) b.addEventListener("click", () => {
+  // Back from About goes to Settings, where About is opened from.
+  if (!$("#about").hidden) { openSettings(); return; }
+  showMain();
+});
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && document.querySelector(".view:not([hidden])")) { e.preventDefault(); showMain(); }
 });
 
 function applyTheme() { document.documentElement.dataset.theme = state.settings.theme || "system"; }
-function renderCount() {
-  const n = state.pins.length;
-  $("#pin-count").textContent = n ? `${n} section${n === 1 ? "" : "s"} pinned, saved in this browser.` : "Nothing pinned yet.";
+
+const newestFirst = () => [...state.pins].sort((a, b) => (Number(b.pinnedAt) || 0) - (Number(a.pinnedAt) || 0));
+async function copyCitation(pin) {
+  const text = MCW.formatCitation(pin, state.settings.citationStyle, { includeLink: state.settings.includeLink });
+  try { await navigator.clipboard.writeText(text); return text; } catch { return null; }
+}
+async function copyAll() {
+  if (!state.pins.length) return false;
+  const pins = state.pins.map((p) => {
+    const box = document.createElement("div");
+    box.append(MCW.safeFragment(p.html || "", document));
+    return { ...p, html: box.innerHTML };
+  });
+  const style = state.settings.citationStyle;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([MCW.pinsToHtml(pins, style)], { type: "text/html" }),
+      "text/plain": new Blob([MCW.pinsToText(pins, style)], { type: "text/plain" }),
+    })]);
+    return true;
+  } catch {
+    try { await navigator.clipboard.writeText(MCW.pinsToText(pins, style)); return true; } catch { return false; }
+  }
+}
+function exportPins() {
+  if (!state.pins.length) return;
+  const md = MCW.pinsToMarkdown(state.pins, state.settings.citationStyle);
+  const a = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" })),
+    download: `pinned-code-sections-${new Date().toISOString().slice(0, 10)}.md`,
+  });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-// The top-bar buttons open their view, or go back to the main one when it's already showing.
-$("#open-about").addEventListener("click", (e) => {
-  if (!$("#about").hidden) return showMain();
-  $("#about-body").replaceChildren(MCW.buildAbout(document));
-  showView($("#about"), e.currentTarget);
+function render() {
+  const n = state.pins.length;
+  $("#pin-count").textContent = n ? `${n} pinned, saved in this browser` : "Nothing pinned yet.";
+  $("#copy-all").hidden = n === 0;
+  $("#recent").hidden = n === 0;
+  $("#recent-count").textContent = n > RECENT ? `${RECENT} of ${n}` : "";
+  $("#recent-list").replaceChildren(...newestFirst().slice(0, RECENT).map((pin) => {
+    const name = pin.number || pin.heading || "pin";
+    const cite = MCW.el(document, "button", { type: "button", class: "db-btn db-btn--icon", "aria-label": `Copy citation for ${name}`, title: "Copy a citation", html: MCW.ICONS.cite });
+    const status = MCW.el(document, "span", { class: "pop-copied", "aria-hidden": "true" });
+    cite.addEventListener("click", async () => {
+      const text = await copyCitation(pin);
+      status.textContent = text ? "Copied" : "";
+      setTimeout(() => { status.textContent = ""; }, 1600);
+      $("#recent-note").textContent = text ? `Copied: ${text}` : "Couldn't copy. Try again.";
+    });
+    return MCW.el(document, "li", {},
+      MCW.el(document, "div", { class: "pop-pin" },
+        MCW.el(document, "span", { class: "pop-pin-line" },
+          MCW.el(document, "span", { class: "pop-num", text: pin.number || "" }),
+          MCW.el(document, "span", { class: "pop-place", text: pin.jurisdiction || "" })),
+        MCW.el(document, "span", { class: "pop-heading", text: pin.heading || "" })),
+      status, cite);
+  }));
+}
+
+$("#copy-all").addEventListener("click", async () => {
+  const ok = await copyAll();
+  const lbl = $("#copy-all .lbl");
+  lbl.textContent = ok ? "Copied" : "Couldn't copy";
+  $("#recent-note").textContent = ok ? `Copied ${state.pins.length} pins. Paste them into Word or Google Docs.` : "Couldn't copy. Try again.";
+  setTimeout(() => { lbl.textContent = "Copy all"; }, 1600);
 });
-$("#open-settings").addEventListener("click", (e) => {
-  if (!$("#settings").hidden) return showMain();
+
+function openSettings() {
   $("#settings-body").replaceChildren(MCW.buildSettings(document, {
     settings: { ...state.settings },
     pinCount: () => state.pins.length,
     save: async (patch) => { state.settings = await send("settings", patch); applyTheme(); },
-    exportPins: () => {
-      if (!state.pins.length) return;
-      const md = MCW.pinsToMarkdown(state.pins, state.settings.citationStyle);
-      const a = Object.assign(document.createElement("a"), {
-        href: URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" })),
-        download: `pinned-code-sections-${new Date().toISOString().slice(0, 10)}.md`,
-      });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    copyAll,
+    exportPins,
+    clearPins: async () => { await send("clearPins"); state.pins = []; render(); },
+    openShortcuts: () => chrome.tabs.create({ url: "chrome://extensions/shortcuts" }),
+    showAbout: () => {
+      $("#about-body").replaceChildren(MCW.buildAbout(document));
+      showView($("#about"));
     },
-    clearPins: async () => { await send("clearPins"); state.pins = []; renderCount(); },
   }));
-  showView($("#settings"), e.currentTarget);
+  showView($("#settings"), opener || $("#open-settings"));
+}
+// The Settings button opens its view, or goes back to the main one when Settings is showing.
+$("#open-settings").addEventListener("click", (e) => {
+  if (!$("#settings").hidden) return showMain();
+  opener = e.currentTarget;
+  openSettings();
 });
 
 (async () => {
   state = await send("getState");
   applyTheme();
-  renderCount();
+  render();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let host = "";
   try { host = new URL(tab?.url || "").hostname; } catch { /* no URL for this tab */ }
   const site = host === "library.municode.com" ? "Municode" : /(^|\.)ecode360\.com$/.test(host) ? "eCode360" : "";
-  $("#on-site").hidden = !site;
-  $("#off-site").hidden = !!site;
-  if (site) {
-    $("#site-name").textContent = `Ready on ${site}`;
-    $("#toggle").addEventListener("click", async () => {
-      try {
-        await chrome.tabs.sendMessage(tab.id, { type: "toggleDrawer" });
-        window.close();
-      } catch {
-        $("#site-name").textContent = "Reload this page to start";
-        $("#on-site .db-led").className = "db-led db-led--warn";
-      }
-    });
+  if (!site) { $("#off-site").hidden = false; return; }
+  $("#reload").addEventListener("click", async () => { await chrome.tabs.reload(tab.id); window.close(); });
+  // Is Easement running on this tab? Tabs opened before it was installed need one reload.
+  let running = true;
+  try { await chrome.tabs.sendMessage(tab.id, { type: "ping" }); } catch { running = false; }
+  if (!running) {
+    $("#needs-reload").hidden = false;
+    return;
   }
+  $("#on-site").hidden = false;
+  $("#site-name").textContent = `On for this page · ${site}`;
+  // The button follows the drawer on this tab.
+  const key = `drawer:${tab.id}`;
+  const isOpen = !!(await chrome.storage.session.get(key))[key];
+  $("#toggle").textContent = isOpen ? "Close your pins" : "Open your pins";
+  $("#toggle").addEventListener("click", async () => {
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: "toggleDrawer" });
+      window.close();
+    } catch {
+      $("#on-site").hidden = true;
+      $("#needs-reload").hidden = false;
+    }
+  });
 })();

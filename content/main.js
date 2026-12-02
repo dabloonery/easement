@@ -11,7 +11,7 @@
 
   // After Easement is updated or reloaded, pages that were already open lose their connection to it
   // and Chrome's own error ("Extension context invalidated") means nothing to people.
-  const NO_ANSWER = "Easement didn't answer, usually because it was just updated. Reload the page and try again.";
+  const NO_ANSWER = "Easement was updated. Reload this page to keep pinning.";
   const send = (type, payload) => {
     let sent;
     try { sent = chrome.runtime.sendMessage({ type, payload }); } catch { return Promise.reject(new Error(NO_ANSWER)); }
@@ -21,16 +21,29 @@
     }, () => { throw new Error(NO_ANSWER); });
   };
   const failed = { failed: true };
+  // How to show an error: after an update, the fix is a reload, so the notice offers the button.
+  const failure = (e) => ({ failed: true, reload: e?.message === NO_ANSWER });
 
   const state = await send("getState").catch(() => ({ pins: [], settings: {} }));
   const pinnedIds = () => new Set(state.pins.map((p) => p.id));
   let pinnedSet = pinnedIds();
 
-  function cite(section, quote) {
+  // Copies a citation and returns { ok, text }. Choosing a style in the receipt saves it too.
+  async function cite(section, quote, style = state.settings.citationStyle) {
     const ctx = adapter.context();
-    const text = MCW.formatCitation({ ...ctx, ...section }, state.settings.citationStyle, { quote, includeLink: state.settings.includeLink });
-    return MCW.copyText(text);
+    const text = MCW.formatCitation({ ...ctx, ...section }, style, { quote, includeLink: state.settings.includeLink });
+    return { ok: await MCW.copyText(text), text };
   }
+  async function citePin(pin, style = state.settings.citationStyle) {
+    const text = MCW.formatCitation(pin, style, { includeLink: state.settings.includeLink });
+    return { ok: await MCW.copyText(text), text };
+  }
+  function saveStyle(style) {
+    if (style === state.settings.citationStyle) return;
+    state.settings.citationStyle = style;
+    send("settings", { citationStyle: style }).catch(() => {});
+  }
+  const cleanPins = () => state.pins.map((p) => ({ ...p, html: p.html ? MCW.cleanHtml(p.html) : "" }));
 
   // Text the person selected inside a given section, if any.
   function selectionIn(section) {
@@ -62,20 +75,40 @@
 
   const drawer = await MCW.createDrawer({
     state,
+    drawerOpen: !!state.drawerOpen,
+    setDrawerOpen: (open) => send("drawer", { open }).catch(() => {}),
     setSettings: (patch) => { Object.assign(state.settings, patch); drawer?.render(); return send("settings", patch).catch(() => {}); },
-    unpin: (id) => send("unpin", { id }).then(() => true, (e) => { drawer.announce(e.message, failed); return false; }),
-    clearPins: () => send("clearPins").catch((e) => drawer.announce(e.message, failed)),
+    unpin: (id) => send("unpin", { id }).then(() => true, (e) => { drawer.announce(e.message, failure(e)); return false; }),
+    restore: (pin) => send("pin", { ...pin, restore: true }).then(() => true, (e) => { drawer.announce(e.message, failure(e)); return false; }),
+    clearPins: () => send("clearPins").catch((e) => drawer.announce(e.message, failure(e))),
     cite: async (pin) => {
-      const ok = await MCW.copyText(MCW.formatCitation(pin, state.settings.citationStyle, { includeLink: state.settings.includeLink }));
-      drawer.announce(ok ? "Citation copied." : MCW.COPY_FAILED, ok ? {} : failed);
+      const r = await citePin(pin);
+      drawer.announce(r.ok ? "Citation copied." : MCW.COPY_FAILED, r.ok ? {} : failed);
+      return r;
+    },
+    recite: async (pin, style) => {
+      const r = await citePin(pin, style);
+      if (!r.ok) return null;
+      saveStyle(style);
+      drawer.announce("Citation copied.");
+      return r.text;
+    },
+    copyPinText: (pin) => MCW.copyRich(MCW.cleanHtml(pin.html || ""), pin.text || ""),
+    copyAll: async () => {
+      if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to copy."); return false; }
+      const pins = cleanPins();
+      const ok = await MCW.copyRich(MCW.pinsToHtml(pins, state.settings.citationStyle), MCW.pinsToText(pins, state.settings.citationStyle));
+      drawer.announce(ok ? `Copied ${pins.length} pins. Paste them into Word or Google Docs.` : MCW.COPY_FAILED, ok ? {} : failed);
       return ok;
     },
     exportPins: () => {
-      if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to export."); return; }
+      if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to download."); return; }
       const md = MCW.pinsToMarkdown(state.pins, state.settings.citationStyle);
       MCW.download(`pinned-code-sections-${new Date().toISOString().slice(0, 10)}.md`, md, "text/markdown;charset=utf-8");
-      drawer.announce(`Exported ${state.pins.length} pins as Markdown.`);
+      drawer.announce(`Downloaded ${state.pins.length} pins as Markdown.`);
     },
+    openShortcuts: () => send("openShortcuts").catch((e) => drawer.announce(e.message, failure(e))),
+    reload: () => location.reload(),
   });
 
   // ---- Decorating the page ----------------------------------------------------------------
@@ -93,15 +126,23 @@
         drawer.announce(`Pinned ${section.number || section.heading}. Open your pins to see it.`);
         return true;
       } catch (e) {
-        drawer.announce(e.message, failed);
+        drawer.announce(e.message, failure(e));
         return null;
       }
     },
+    style: () => state.settings.citationStyle,
     async cite(section) {
       const quote = selectionIn(section);
-      const ok = await cite(section, quote);
-      drawer.announce(ok ? (quote ? "Quote and citation copied." : "Citation copied.") : MCW.COPY_FAILED, ok ? {} : failed);
-      return ok;
+      const r = await cite(section, quote);
+      drawer.announce(r.ok ? (quote ? "Quote and citation copied." : "Citation copied.") : MCW.COPY_FAILED, r.ok ? {} : failed);
+      return { ...r, quote };
+    },
+    async recite(section, quote, style) {
+      const r = await cite(section, quote, style);
+      if (!r.ok) return null;
+      saveStyle(style);
+      drawer.announce(quote ? "Quote and citation copied." : "Citation copied.");
+      return r.text;
     },
   };
 
@@ -169,12 +210,19 @@
   // ---- Messages from the background (shortcut, right-click menu) --------------------------------
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === "toggleDrawer") drawer.toggle();
+    if (msg?.type === "ping") return false;
     if (msg?.type === "citeSelection") {
       const sel = getSelection();
       const node = sel && sel.rangeCount ? sel.getRangeAt(0).commonAncestorContainer : null;
       const section = node && adapter.sections().find((s) => s.contentEl.contains(node) || s.headingEl.contains(node));
       if (!section) { drawer.announce("Select text inside a code section, then try again.", failed); return; }
-      cite(section, sel.toString()).then((ok) => drawer.announce(ok ? "Quote and citation copied." : MCW.COPY_FAILED, ok ? {} : failed));
+      const quote = sel.toString();
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      cite(section, quote).then((r) => {
+        drawer.announce(r.ok ? "Quote and citation copied." : MCW.COPY_FAILED, r.ok ? {} : failed);
+        if (r.ok) MCW.showReceipt({ rect, title: "Copied quote and citation", text: r.text, style: state.settings.citationStyle,
+          onStyle: async (style) => { const again = await cite(section, quote, style); if (!again.ok) return null; saveStyle(style); return again.text; } });
+      });
     }
   });
 })();
