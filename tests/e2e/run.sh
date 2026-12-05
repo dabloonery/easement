@@ -2,7 +2,8 @@
 # Real-extension check: loads the unpacked extension in headless Chrome, serves trimmed copies of
 # Municode and eCode360 pages as https://library.municode.com and https://ecode360.com (mapped to
 # this machine), and drives them over DevTools. No requests go to the real sites.
-# Needs Chrome or Chromium, deno and openssl. Usage: tests/e2e/run.sh  (screenshots go to $SHOTS)
+# Needs Chrome or Chromium, deno and openssl. Usage: tests/e2e/run.sh [script.ts]  (screenshots go to $SHOTS)
+# The script defaults to live.ts; store/shots.ts draws the store screenshots (scripts/store-art.sh runs it).
 cd "$(dirname "$0")" || exit 1
 CHROME="${CHROME_BIN:-$(command -v google-chrome-stable || command -v chromium || command -v chromium-browser)}"
 export E2E_TMP="$(mktemp -d)"
@@ -18,7 +19,7 @@ PROFILE="$(mktemp -d)"
   --window-size=1400,900 about:blank >/dev/null 2>&1 &
 CH=$!
 sleep 3
-deno run -A live.ts; CODE=$?
+deno run -A "${1:-live.ts}"; CODE=$?
 kill $CH $SRV 2>/dev/null; wait $CH 2>/dev/null; sleep 1
 rm -rf "$PROFILE" 2>/dev/null
 [ "$SHOTS" = "$E2E_TMP" ] || rm -rf "$E2E_TMP"
