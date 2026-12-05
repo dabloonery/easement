@@ -6,7 +6,7 @@
   "version_name": "1.0.0-dev",
   "description": "Pin code sections side by side, copy clean citations, and copy zoning tables straight into Excel, right on Municode and eCode360.",
   "minimum_chrome_version": "130",
-  "homepage_url": "https://dabloonery.com",
+  "homepage_url": "https://dabloonery.com/easement",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

@@ -1,7 +1,8 @@
 {
   "tasks": {
     "test": "deno test --allow-read tests/core.test.js",
-    "e2e": "tests/e2e/run.sh",
-    "pack": "deno run --allow-read --allow-write --allow-run=cp,zip scripts/pack.mjs"
+    "e2e": "sh tests/e2e/run.sh",
+    "pack": "deno run --allow-read --allow-write scripts/pack.mjs",
+    "store-art": "sh scripts/store-art.sh"
   }
 }

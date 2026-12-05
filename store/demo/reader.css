@@ -1,0 +1,32 @@
+/* A plain "code reader" look for the store screenshots' sample pages. Not any publisher's design. */
+body { margin: 0; background: #fff; color: #1f2328; font: 16px/1.6 Georgia, "IBM Plex Serif", serif; }
+.demo-top { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 28px; border-bottom: 1px solid #d8dde3;
+  font: 600 15px/1 system-ui, sans-serif; color: #3b4450; background: #f6f8fa; }
+.demo-top .crumbs { font-weight: 400; color: #5b6573; }
+.demo-main { max-width: 820px; padding: 18px 40px 80px; }
+.demo-main table { border-collapse: collapse; font: 14px/1.4 system-ui, sans-serif; margin: 10px 0 6px; }
+.demo-main td, .demo-main th { border: 1px solid #b9c1ca; padding: 5px 9px; text-align: left; }
+.demo-main thead th { background: #eef1f4; }
+.demo-main sup { font-size: 10px; color: #5b6573; }
+.version-btn { font: 13px system-ui, sans-serif; border: 1px solid #c4cbd3; background: #fff; border-radius: 4px; padding: 4px 10px; color: #3b4450; margin: 14px 40px 0; }
+.chunk { padding: 14px 0 10px; border-bottom: 1px solid #e3e7eb; }
+.chunk-heading { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chunk-title { font: 700 17px/1.35 Georgia, serif; }
+h3 .chunk-title { font-size: 21px; }
+.chunk-heading h3, .chunk-heading h5 { margin: 0; }
+.action-bar .btn { font: 13px system-ui, sans-serif; border: 1px solid #c4cbd3; background: #fff; border-radius: 4px; padding: 2px 8px; color: #3b4450; }
+.incr0 { margin: 10px 0 0; font-weight: 700; }
+.content1 { margin: 2px 0 8px; }
+.visually-hidden, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.list-unstyled { list-style: none; padding: 0; margin: 0; }
+#mcc_desktop_codes_breadcrumb { display: none; }
+/* eCode360-shaped page */
+.titleStack { display: none; }
+#codeContent { max-width: 820px; padding: 10px 40px 80px; }
+.contentTitle { margin-top: 18px; }
+.titleHeading { display: flex; align-items: center; gap: 10px; font: 700 17px/1.35 Georgia, serif; margin: 0; }
+.titleHeading a { color: #1f2328; text-decoration: none; }
+.articleTitle .titleHeading { font-size: 21px; }
+.content-selection-checkbox { display: none; }
+.para { margin: 6px 0; }
+.litem { display: flex; gap: 8px; } .litem_number { color: #1f2328; text-decoration: none; font-weight: 700; }

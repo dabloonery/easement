@@ -1,0 +1,28 @@
+name: Tests
+
+# Pull requests, and main after a merge (as in Tirekick: not every push to a PR branch as well, to save Actions minutes).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      # The runner image has google-chrome-stable and openssl already, for the browser tests.
+      - run: google-chrome-stable --version
+      - run: deno task test
+      # Loads the real extension in headless Chrome on the fixture pages; no requests go to the live sites.
+      - run: deno task e2e
+      # Builds the store zip and checks it (scripts/pack.mjs): files present, sizes, no network calls, no tests.
+      - run: deno task pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easement-zip
+          path: dist/easement-*.zip
+          retention-days: 14
