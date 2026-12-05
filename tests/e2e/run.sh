@@ -18,7 +18,11 @@ PROFILE="$(mktemp -d)"
   --host-resolver-rules="MAP library.municode.com 127.0.0.1:8443, MAP ecode360.com 127.0.0.1:8443, MAP * ~NOTFOUND" \
   --window-size=1400,900 about:blank >/dev/null 2>&1 &
 CH=$!
-sleep 3
+# Wait for Chrome's DevTools port (up to 30 s; a cold CI runner can take more than a few seconds).
+n=0
+until curl -s -o /dev/null http://127.0.0.1:9223/json/version; do
+  n=$((n + 1)); [ $n -ge 60 ] && { echo "Chrome did not start" >&2; break; }; sleep 0.5
+done
 deno run -A "${1:-live.ts}"; CODE=$?
 kill $CH $SRV 2>/dev/null; wait $CH 2>/dev/null; sleep 1
 rm -rf "$PROFILE" 2>/dev/null
