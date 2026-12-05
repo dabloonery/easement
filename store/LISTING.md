@@ -17,7 +17,7 @@ Edge Add-ons takes the same zip, images and text. Modeled on Tirekick's `store/L
 - **Support URL:** https://github.com/dabloonery/easement/issues. Also turn on the **Support** tab in the dashboard,
   since the privacy policy points people there.
 - **Publisher display name:** dabloonery (same developer account as Tirekick). The contact email on the account is
-  private: use the dabloonery.com address once it exists (**placeholder: `TODO@dabloonery.com`**).
+  private: **hello@dabloonery.com** (a Cloudflare forward).
 
 ## Description
 
@@ -116,4 +116,4 @@ with recent pins. Easement makes no network requests at all.
 - [x] Clear the name. Checked 2026-12-04: USPTO Trademark Search has 6 marks containing "easement", all dead (none
       live in any class, none for software), and no Chrome Web Store item is named Easement. A quick search, not legal
       advice; repeat it right before submitting.
-- [ ] Dashboard contact email: a dabloonery.com address (placeholder above).
+- [ ] Dashboard contact email: hello@dabloonery.com (verify it in the dashboard).
