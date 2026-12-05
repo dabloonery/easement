@@ -1,8 +1,11 @@
 // Serves the fixture pages over HTTPS for the hostnames Chrome maps to this machine (see run.sh).
+// E2E_PAGES points at another folder with the same two pages (the store screenshots use store/demo/); a
+// stylesheet next to them is served too.
 const tmp = Deno.env.get("E2E_TMP")!;
+const dir = Deno.env.get("E2E_PAGES") || new URL("./fixtures", import.meta.url).pathname;
 const pages: Record<string, string> = {
-  "library.municode.com": new URL("./fixtures/municode.html", import.meta.url).pathname,
-  "ecode360.com": new URL("./fixtures/ecode360.html", import.meta.url).pathname,
+  "library.municode.com": `${dir}/municode.html`,
+  "ecode360.com": `${dir}/ecode360.html`,
 };
 Deno.serve({
   port: 8443,
@@ -11,8 +14,11 @@ Deno.serve({
   key: await Deno.readTextFile(`${tmp}/key.pem`),
   onListen: () => {},
 }, async (req) => {
-  const host = new URL(req.url).hostname;
-  const file = pages[host];
-  if (!file || new URL(req.url).pathname === "/favicon.ico") return new Response("not found", { status: 404 });
+  const { hostname, pathname } = new URL(req.url);
+  if (/^\/[\w-]+\.css$/.test(pathname)) {
+    try { return new Response(await Deno.readTextFile(`${dir}${pathname}`), { headers: { "content-type": "text/css" } }); } catch { /* not there */ }
+  }
+  const file = pages[hostname];
+  if (!file || pathname === "/favicon.ico") return new Response("not found", { status: 404 });
   return new Response(await Deno.readTextFile(file), { headers: { "content-type": "text/html; charset=utf-8" } });
 });

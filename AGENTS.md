@@ -14,10 +14,12 @@ Standing rules:
 - Only read the page the person is looking at. No crawling, background fetching or publisher APIs.
   Never get past a bot check, including in tests (the live sites block headless Chrome; use the
   fixtures).
-- Nothing is sent anywhere. If that ever changes, update `PRIVACY.md`, the About text and the store
-  listing in the same change (core 3.6).
+- Nothing is sent anywhere. If that ever changes, update `PRIVACY.md`, `store/PRIVACY.md` (and its
+  copy on dabloonery.com), the About text and `store/LISTING.md` in the same change (core 3.6).
+  `scripts/pack.mjs` fails if a network call appears in the shipped code.
+- A change to what the interface looks like means redrawing the store images: `deno task store-art`.
 - Keep the extension working without a build step. No dependencies.
-- `deno task test` and `deno task e2e` green before every commit.
+- `deno task test`, `deno task e2e` and `deno task pack` green before every commit (CI runs all three).
 
 ## How the code fits together
 
