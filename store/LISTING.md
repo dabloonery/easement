@@ -113,6 +113,7 @@ with recent pins. Easement makes no network requests at all.
       load it with Load unpacked, and try it on a real Municode page and a real eCode360 page (the tests use copies).
 - [ ] Look through the four screenshots and two tiles; redraw if the interface changed.
 - [ ] The privacy policy page at https://dabloonery.com/easement/privacy/ shows the 1.0.0 text in `store/PRIVACY.md`.
-- [ ] Clear the name: search USPTO (classes 9 and 42) and the Chrome Web Store for "Easement" (the brand sheet still
-      lists this as to do).
+- [x] Clear the name. Checked 2026-12-04: USPTO Trademark Search has 6 marks containing "easement", all dead (none
+      live in any class, none for software), and no Chrome Web Store item is named Easement. A quick search, not legal
+      advice; repeat it right before submitting.
 - [ ] Dashboard contact email: a dabloonery.com address (placeholder above).
