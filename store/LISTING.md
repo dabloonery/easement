@@ -8,7 +8,7 @@ Edge Add-ons takes the same zip, images and text. Modeled on Tirekick's `store/L
 - **Name:** Easement: Pin and Cite Municipal Codes (from the manifest; the interface itself says Easement). Publisher
   names (Municode, eCode360) stay out of the name and the icon and appear in the description as "works on".
 - **Summary** (132 characters at most; this is the manifest's description, checked by `deno task pack`):
-  Pin code sections side by side, copy clean citations, and copy zoning tables straight into Excel, right on Municode and eCode360.
+  Adds Pin, Cite and Copy for Excel buttons to Municode and eCode360, so the sections and tables you need are easy to keep and paste.
 - **Category:** Productivity (if the dashboard asks for a subcategory: Tools).
 - **Language:** English (United States)
 - **Privacy policy URL:** https://dabloonery.com/easement/privacy/ (the site's copy of `store/PRIVACY.md`, in the
@@ -21,32 +21,32 @@ Edge Add-ons takes the same zip, images and text. Modeled on Tirekick's `store/L
 
 ## Description
 
-Easement adds a few quiet buttons to municipal code pages on Municode and eCode360, for people who read zoning and
-municipal codes all day: planners, land-use attorneys, architects, developers and students.
+Easement adds a few buttons to code pages on Municode and eCode360. I made it for anyone who spends the day in
+zoning and municipal codes and keeps losing track of which section said what.
 
-**Pin** any section to a drawer on the side of the page. Pins are grouped by city and code, and they stay put as you
-move between cities, codes and tabs.
+Pin a section and it goes in a drawer on the side of the page, grouped by city and code. It's still there when you
+switch tabs or open another city's code.
 
-**Cite** copies a clean citation (city, code, section, title and link) and shows you exactly what it copied. Select
-text first to quote it. Plain, Bluebook-style or Markdown.
+Cite copies the section with its city, title and link, and shows you what it copied. Select some text first if you
+want a quote. You can pick plain, Bluebook-style or Markdown.
 
-**Copy for Excel** on any code table pastes straight into Excel, Google Sheets or Numbers with the columns lined up.
-Title rows, merged cells and footnote markers are handled. The same button copies the table as Markdown or saves it
-as CSV.
+Copy for Excel sits above every code table. Paste into Excel, Google Sheets or Numbers and the columns line up, even
+with merged cells and footnote markers. The same button can copy the table as Markdown or save a CSV.
 
-**Compare** two pinned sections side by side, with the word differences marked if you want them. Handy for checking
-one city's rule against another's, or an old version against the current one.
+Compare puts two pinned sections next to each other and can mark the words that differ, for checking one city's rule
+against another's, or an old version against the current one.
 
-**Copy all** your pins into Word or Google Docs with headings and tables intact, or download them as one Markdown file.
+Copy all drops every pin into Word or Google Docs with the headings and tables kept, or saves them as one Markdown
+file.
 
-Everything stays in your browser. Easement has no account, no server and no analytics, and it sends nothing
-anywhere. It only reads the code page you have open, and only to add its buttons and copy what you ask it to.
+Your pins stay in your browser. There's nothing to sign up for, and Easement doesn't send anything anywhere. It only
+reads the code page you have open, and only to add its buttons and copy what you ask for.
 
-Works on library.municode.com and ecode360.com in Chrome, Edge, Brave and Vivaldi. Free and open source (Apache 2.0):
-github.com/dabloonery/easement
+It works on library.municode.com and ecode360.com in Chrome, Edge, Brave and Vivaldi. It's free, and the code is on
+GitHub: github.com/dabloonery/easement
 
-Not affiliated with or endorsed by Municode or General Code (eCode360). Citations are a starting point: check them
-against the official code before you file anything.
+Not affiliated with Municode or General Code (eCode360). Treat citations as a starting point and check them against
+the official code before you file anything.
 
 ## Single purpose
 

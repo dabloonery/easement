@@ -4,7 +4,7 @@
   "short_name": "Easement",
   "version": "1.0.0",
   "version_name": "1.0.0-dev",
-  "description": "Pin code sections side by side, copy clean citations, and copy zoning tables straight into Excel, right on Municode and eCode360.",
+  "description": "Adds Pin, Cite and Copy for Excel buttons to Municode and eCode360, so the sections and tables you need are easy to keep and paste.",
   "minimum_chrome_version": "130",
   "homepage_url": "https://dabloonery.com/easement",
   "icons": {

@@ -1,7 +1,7 @@
 # Easement
 
-A browser extension for people who read municipal codes all day: planners, land-use attorneys,
-architects, developers and students. It adds a few buttons to Municode and eCode360 pages:
+Easement is a browser extension for reading municipal and zoning codes. It adds a few buttons to code
+pages on Municode and eCode360:
 
 - **Copy for Excel** on any code table pastes straight into Excel, Sheets or Numbers. Title rows, merged
   cells and footnote markers (`[12]`) are handled, so columns line up. The same button's menu copies the
@@ -14,9 +14,9 @@ architects, developers and students. It adds a few buttons to Municode and eCode
 - **Copy all** pins into Word or Google Docs with headings and tables intact, or download them as one
   Markdown file.
 
-Nothing leaves your browser. There's no account, no analytics and no server.
+Your pins stay in your browser, and Easement doesn't send anything anywhere.
 
-Status: 1.0.0, not on the Chrome Web Store yet. Source: https://github.com/dabloonery/easement. Supported: Municode (library.municode.com) and
+Status: 1.0.0, [on the Chrome Web Store](https://chromewebstore.google.com/detail/easement-pin-and-cite-mun/onmdmhdneegillpldngkhhjponoodnjf). Source: https://github.com/dabloonery/easement. Supported: Municode (library.municode.com) and
 eCode360. American Legal Publishing is next.
 
 ## Try it
