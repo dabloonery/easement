@@ -115,6 +115,18 @@ const H = `
   check("Municode: Escape closes the receipt", await p.until(`return document.querySelector('.mcw-receipt-host').shadowRoot.querySelector('.mcw-receipt').hidden`, 2000));
   check("Municode: citation names the city, code and section", cite.startsWith("Austin, TX Land Development Code § 25-2-492, SITE DEVELOPMENT REGULATIONS. https://library.municode.com/tx/austin/codes/land_development_code?nodeId="), cite);
 
+  const pinpointCite = await p.evaluate(`${H}
+    const s = [...document.querySelectorAll('.chunk')].find((c) => c.id.endsWith('S25-2-492SIDERE'));
+    const para = [...s.querySelectorAll('p.content1')].find((p) => p.textContent.includes('front yard setback'));
+    const r = document.createRange(); r.selectNodeContents(para);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    click(barFor('§ 25-2-492').shadowRoot, 'Cite');
+    await new Promise((r) => setTimeout(r, 300));
+    getSelection().removeAllRanges();
+    return clip();`);
+  check("Municode: a quote's citation names its subsection", pinpointCite.includes("§ 25-2-492(B), SITE DEVELOPMENT"), pinpointCite);
+  await p.key("Escape", "Escape", 27);
+
   await p.evaluate(`${H} click(barFor('§ 25-2-492').shadowRoot, 'Pin');`);
   check("Municode: pin shows in the drawer tab", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '1'`));
   check("Municode: Pin turns into a pressed Pinned toggle", await p.until(`${H} const b = barFor('§ 25-2-492').shadowRoot.querySelector('[aria-pressed="true"]'); return !!b && b.textContent.trim() === 'Pinned'`));
@@ -182,6 +194,15 @@ const H = `
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   check("eCode360: Cite quotes the selected text", text.startsWith('"The scope of this chapter is regulated generally by Town Law'), text);
+  check("eCode360: lead-in text above the list has no subsection", text.includes("Code § 57-2,") || text.includes("Code § 57-2 ("), text);
+  const listCite = await p.evaluate(`${H}
+    const item = document.getElementById('38968844').querySelector('.litem_content .para');
+    const r = document.createRange(); r.selectNodeContents(item);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    click(barFor('§ 57-2').shadowRoot, 'Cite');
+    await new Promise((r) => setTimeout(r, 300));
+    return clip();`);
+  check("eCode360: a quote from list item B. cites § 57-2(B)", listCite.includes("§ 57-2(B)"), listCite);
 
   // Right-click "Copy with citation": no click on the page and no clipboard permission granted to the
   // test, so this only passes if the extension itself may write to the clipboard.

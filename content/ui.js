@@ -207,7 +207,7 @@
   MCW.showReceipt = showReceipt;
 
   // ---- Inline controls on the page ----------------------------------------------------
-  // ctx = { isPinned(key), togglePin(section), cite(section) -> {ok, text, quote}, recite(section, quote, style) -> text|null, style() }
+  // ctx = { isPinned(key), togglePin(section), cite(section) -> {ok, text, quote}, recite(section, quote, style, pinpoint) -> text|null, style() }
   async function sectionBar(section, ctx) {
     const { host, shadow } = await shadowHost("span", "mcw-bar-host", "light");
     const doc = document;
@@ -223,7 +223,7 @@
         if (!r.ok) { flash(citeBtn, "Couldn't copy", true); return; }
         flash(citeBtn, "Copied");
         showReceipt({ anchor: citeBtn, after: host, title: r.quote ? "Copied quote and citation" : "Copied citation", text: r.text, style: ctx.style(),
-          onStyle: (style) => ctx.recite(section, r.quote, style) });
+          onStyle: (style) => ctx.recite(section, r.quote, style, r.pinpoint) });
       } });
     const chip = el(doc, "span", { class: "mcw-chip", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, citeBtn);
     shadow.append(chip);

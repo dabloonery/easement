@@ -29,9 +29,9 @@
   let pinnedSet = pinnedIds();
 
   // Copies a citation and returns { ok, text }. Choosing a style in the receipt saves it too.
-  async function cite(section, quote, style = state.settings.citationStyle) {
+  async function cite(section, quote, style = state.settings.citationStyle, pinpoint = "") {
     const ctx = adapter.context();
-    const text = MCW.formatCitation({ ...ctx, ...section }, style, { quote, includeLink: state.settings.includeLink });
+    const text = MCW.formatCitation({ ...ctx, ...section }, style, { quote, pinpoint, includeLink: state.settings.includeLink });
     return { ok: await MCW.copyText(text), text };
   }
   async function citePin(pin, style = state.settings.citationStyle) {
@@ -45,13 +45,15 @@
   }
   const cleanPins = () => state.pins.map((p) => ({ ...p, html: p.html ? MCW.cleanHtml(p.html) : "" }));
 
-  // Text the person selected inside a given section, if any.
+  // Text the person selected inside a given section, if any, and the subsection it sits in.
   function selectionIn(section) {
+    const none = { quote: "", pinpoint: "" };
     const sel = getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
-    const node = sel.getRangeAt(0).commonAncestorContainer;
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return none;
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer;
     const inside = section.contentEl.contains(node) || section.headingEl.contains(node);
-    return inside ? sel.toString() : "";
+    return inside ? { quote: sel.toString(), pinpoint: MCW.subsectionPinpoint(section.contentEl, range) } : none;
   }
 
   function buildPin(section) {
@@ -132,13 +134,13 @@
     },
     style: () => state.settings.citationStyle,
     async cite(section) {
-      const quote = selectionIn(section);
-      const r = await cite(section, quote);
+      const { quote, pinpoint } = selectionIn(section);
+      const r = await cite(section, quote, undefined, pinpoint);
       drawer.announce(r.ok ? (quote ? "Quote and citation copied." : "Citation copied.") : MCW.COPY_FAILED, r.ok ? {} : failed);
-      return { ...r, quote };
+      return { ...r, quote, pinpoint };
     },
-    async recite(section, quote, style) {
-      const r = await cite(section, quote, style);
+    async recite(section, quote, style, pinpoint) {
+      const r = await cite(section, quote, style, pinpoint);
       if (!r.ok) return null;
       saveStyle(style);
       drawer.announce(quote ? "Quote and citation copied." : "Citation copied.");
@@ -217,11 +219,12 @@
       const section = node && adapter.sections().find((s) => s.contentEl.contains(node) || s.headingEl.contains(node));
       if (!section) { drawer.announce("Select text inside a code section, then try again.", failed); return; }
       const quote = sel.toString();
+      const pinpoint = MCW.subsectionPinpoint(section.contentEl, sel.getRangeAt(0));
       const rect = sel.getRangeAt(0).getBoundingClientRect();
-      cite(section, quote).then((r) => {
+      cite(section, quote, undefined, pinpoint).then((r) => {
         drawer.announce(r.ok ? "Quote and citation copied." : MCW.COPY_FAILED, r.ok ? {} : failed);
         if (r.ok) MCW.showReceipt({ rect, title: "Copied quote and citation", text: r.text, style: state.settings.citationStyle,
-          onStyle: async (style) => { const again = await cite(section, quote, style); if (!again.ok) return null; saveStyle(style); return again.text; } });
+          onStyle: async (style) => { const again = await cite(section, quote, style, pinpoint); if (!again.ok) return null; saveStyle(style); return again.text; } });
       });
     }
   });
