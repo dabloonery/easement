@@ -222,3 +222,20 @@ Deno.test("rich text export escapes our own fields and keeps saved markup", () =
   const text = MCW.pinsToText([pin], "plain");
   assert(text.startsWith("§ 1-2 Fences <b>\nAustin, TX Code § 1-2, Fences <b>."), text);
 });
+
+Deno.test("Find: case-insensitive phrase matches across line breaks, with snippets", () => {
+  const text = "This section applies to a secondary apartment, also known as an accessory\n dwelling unit. An Accessory Dwelling may not be sold separately from the principal residence.";
+  const r = MCW.findInText(text, "accessory  dwelling");
+  assertEquals(r.count, 2);
+  assertEquals(r.snippets[0].match, "accessory dwelling");
+  assertEquals(r.snippets[1].match, "Accessory Dwelling");
+  assert(r.snippets[0].before.startsWith("…") && r.snippets[0].before.endsWith("known as an "), r.snippets[0].before);
+  assertEquals(MCW.findInText(text, "x").count, 0); // too short to search
+  assertEquals(MCW.findInText(text, "nothing like this").count, 0);
+});
+
+Deno.test("Find: section numbers and punctuation are matched literally", () => {
+  assertEquals(MCW.findInText("See § 25-2-1463(B)(2) and 25-2-1463.", "25-2-1463(B)").count, 1);
+  assertEquals(MCW.findInText("a.b axb", "a.b").count, 1);
+  assertEquals(MCW.findInText("one two three", "two", { max: 0 }).snippets.length, 0);
+});

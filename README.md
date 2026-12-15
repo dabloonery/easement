@@ -10,6 +10,9 @@ pages on Municode and eCode360:
   codes and tabs.
 - **Cite** copies a clean citation and shows exactly what it copied. Select text first to quote it.
   Plain, Bluebook-style or Markdown.
+- **Find** in the drawer searches the sections loaded on the page you're reading, plus your pins. Each
+  hit shows the line it matched, with Pin and Cite right there, and matches are marked on the page. It
+  never loads other pages, so for the whole code use the site's own search.
 - **Compare** two pins side by side, with word-level differences marked if you want them.
 - **Copy all** pins into Word or Google Docs with headings and tables intact, or download them as one
   Markdown file.
