@@ -242,6 +242,8 @@
 .mcw-snippet { margin: 0; padding: 0 var(--space-3) 6px 34px; font: 400 12.5px/1.5 var(--font-serif); color: var(--ink-soft); overflow-wrap: anywhere; }
 .mcw-snippet mark { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
 .mcw-snippet-more { font: 400 var(--text-xs)/1.4 var(--font-mono); color: var(--muted); }
+/* Pinned reads like the chip on the page: accent outline and filled ribbon, not a filled button. */
+.mcw-hit-actions .mcw-mini[aria-pressed="true"] { background: transparent; color: var(--accent); border-color: var(--accent); }
 .mcw-hit-actions { display: flex; gap: var(--space-1); padding: 0 var(--space-3) var(--space-2) 34px; }
 .mcw-find-note { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--rule); }
 /* Failures, shown on screen as well as read out. Bottom right, above the drawer. */
