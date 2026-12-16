@@ -8,7 +8,7 @@ Edge Add-ons takes the same zip, images and text. Modeled on Tirekick's `store/L
 - **Name:** Easement: Pin and Cite Municipal Codes (from the manifest; the interface itself says Easement). Publisher
   names (Municode, eCode360) stay out of the name and the icon and appear in the description as "works on".
 - **Summary** (132 characters at most; this is the manifest's description, checked by `deno task pack`):
-  Adds Pin, Cite and Copy for Excel buttons to Municode and eCode360, so the sections and tables you need are easy to keep and paste.
+  Adds Pin, Cite and Copy table buttons to Municode and eCode360, so the sections and tables you need are easy to keep and paste.
 - **Category:** Productivity (if the dashboard asks for a subcategory: Tools).
 - **Language:** English (United States)
 - **Privacy policy URL:** https://dabloonery.com/easement/privacy/ (the site's copy of `store/PRIVACY.md`, in the
@@ -30,7 +30,7 @@ switch tabs or open another city's code.
 Cite copies the section with its city, title and link, and shows you what it copied. Select some text first if you
 want a quote. You can pick plain, Bluebook-style or Markdown.
 
-Copy for Excel sits above every code table. Paste into Excel, Google Sheets or Numbers and the columns line up, even
+Copy table sits above every code table. Paste into Excel, Google Sheets or Numbers and the columns line up, even
 with merged cells and footnote markers. The same button can copy the table as Markdown or save a CSV.
 
 Compare puts two pinned sections next to each other and can mark the words that differ, for checking one city's rule
@@ -60,8 +60,8 @@ are reading.
 | `storage` | Keeps the sections the user pins and their settings (citation style, theme, drawer width) in this browser. Whether the drawer is open on a tab is kept in session storage and cleared when the browser closes. |
 | `unlimitedStorage` | Pinned sections keep their text and tables, and zoning tables can be large. This lifts the 10 MB limit on that same local storage so pinning a long section can't fail. Nothing more is stored and nothing leaves the browser. |
 | `contextMenus` | One right-click item, "Copy with citation", shown only on selected text on Municode and eCode360 pages. |
-| `clipboardWrite` | Easement writes to the clipboard only when the user presses a copy button (Cite, Copy for Excel, Copy all) or chooses "Copy with citation". The permission lets the right-click item copy, since a menu click is not a click on the page. Easement never reads the clipboard. |
-| Host: `https://library.municode.com/*`, `https://ecode360.com/*`, `https://*.ecode360.com/*` | The two code sites it works on. Its content script adds the Pin, Cite and Copy for Excel buttons and the pins drawer to code pages there, and reads the section the user pins or cites. It makes no requests to these sites and never reads any other site. |
+| `clipboardWrite` | Easement writes to the clipboard only when the user presses a copy button (Cite, Copy table, Copy all) or chooses "Copy with citation". The permission lets the right-click item copy, since a menu click is not a click on the page. Easement never reads the clipboard. |
+| Host: `https://library.municode.com/*`, `https://ecode360.com/*`, `https://*.ecode360.com/*` | The two code sites it works on. Its content script adds the Pin, Cite and Copy table buttons and the pins drawer to code pages there, and reads the section the user pins or cites. It makes no requests to these sites and never reads any other site. |
 
 **Content scripts and web-accessible resources:** the content script runs only on the three host patterns above. Its
 styles and bundled fonts are web-accessible to those pages only, with `use_dynamic_url`, so other sites can't detect
@@ -88,7 +88,7 @@ appears. Upload in this order:
 1. `1-pins.png`: the pins drawer with sections from two places, one opened to its table. "Pin sections from any
    city's code. They wait in one drawer."
 2. `2-cite.png`: a quoted passage and the Cite receipt. "Cite copies a clean citation, and shows exactly what it copied."
-3. `3-copy-for-excel.png`: a table after Copy for Excel, beside the same rows pasted into a plain spreadsheet (drawn
+3. `3-copy-for-excel.png`: a table after Copy table, beside the same rows pasted into a plain spreadsheet (drawn
    from what Easement put on the clipboard). "Zoning tables go straight into Excel, columns lined up."
 4. `4-compare.png`: two places' accessory dwelling unit rules compared, differences marked. "Compare two cities'
    rules side by side, word by word."
@@ -103,7 +103,7 @@ captures already in `store/screenshots/raw/`).
 ## Notes for the reviewer
 
 Easement needs no account or setup. Open any code on Municode, for example
-https://library.municode.com/tx/austin/codes/land_development_code, or any town's code on https://ecode360.com. Pin and Cite appear next to each section heading and Copy for Excel above each table.
+https://library.municode.com/tx/austin/codes/land_development_code, or any town's code on https://ecode360.com. Pin and Cite appear next to each section heading and Copy table above each table.
 Press Pin, then the § tab on the right edge (or Alt+Shift+P) opens the pins drawer. The toolbar icon opens a popup
 with recent pins. Easement makes no network requests at all.
 

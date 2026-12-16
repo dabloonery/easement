@@ -239,3 +239,12 @@ Deno.test("Find: section numbers and punctuation are matched literally", () => {
   assertEquals(MCW.findInText("a.b axb", "a.b").count, 1);
   assertEquals(MCW.findInText("one two three", "two", { max: 0 }).snippets.length, 0);
 });
+
+Deno.test("Headings: all caps become sentence case for display, codes like SF-2 stay", () => {
+  assertEquals(MCW.displayHeading("SITE DEVELOPMENT REGULATIONS"), "Site development regulations");
+  assertEquals(MCW.displayHeading("PERMITTED, CONDITIONAL, AND PROHIBITED USES"), "Permitted, conditional, and prohibited uses");
+  assertEquals(MCW.displayHeading("SF-2 STANDARD LOT SINGLE-FAMILY RESIDENCE DISTRICT"), "SF-2 standard lot single-family residence district");
+  assertEquals(MCW.displayHeading("Accessory dwelling units"), "Accessory dwelling units");
+  assertEquals(MCW.displayHeading("Fences in the R-1 District"), "Fences in the R-1 District");
+  assertEquals(MCW.displayHeading(""), "");
+});

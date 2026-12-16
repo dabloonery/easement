@@ -129,6 +129,7 @@
       (section.root || section.headingEl).scrollIntoView({ behavior: "smooth", block: "start" });
       drawer.announce(`Showing ${section.number || section.heading}.`);
     },
+    context: () => adapter.context(),
     section: (key) => find.sections.get(key) || adapter.sections().find((s) => s.key === key),
     pin(key) { const s = find.section(key); return s ? sectionCtx.togglePin(s) : Promise.resolve(null); },
     cite(key) { const s = find.section(key); return s ? sectionCtx.cite(s) : Promise.resolve(null); },
@@ -161,7 +162,7 @@
       if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to copy."); return false; }
       const pins = cleanPins();
       const ok = await MCW.copyRich(MCW.pinsToHtml(pins, state.settings.citationStyle), MCW.pinsToText(pins, state.settings.citationStyle));
-      drawer.announce(ok ? `Copied ${pins.length} pins. Paste them into Word or Google Docs.` : MCW.COPY_FAILED, ok ? {} : failed);
+      drawer.announce(ok ? `Copied ${pins.length} pins, with their headings and tables.` : MCW.COPY_FAILED, ok ? {} : failed);
       return ok;
     },
     exportPins: () => {

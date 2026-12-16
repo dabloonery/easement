@@ -96,7 +96,7 @@ const H = `
 
   const tsv = await p.evaluate(`${H}
     const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS'));
-    click(host.shadowRoot, 'Copy for Excel');
+    click(host.shadowRoot, 'Copy table');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   const lines = tsv.split("\n");
@@ -177,7 +177,7 @@ const H = `
   const tbl = await p.evaluate(`${H}
     const hosts = document.querySelectorAll('[id="38968864_content"] .mcw-table-host');
     if (hosts.length !== 1) return 'table bars: ' + hosts.length;
-    click(hosts[0].shadowRoot, 'Copy for Excel');
+    click(hosts[0].shadowRoot, 'Copy table');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   check("eCode360: lists get no table bar; header-less tables copy as data", tbl === "\tArea\t5 acres\n\tWidth (feet)\t400\nMaximum lot coverage\t\t10%", JSON.stringify(tbl));

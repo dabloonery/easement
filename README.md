@@ -3,7 +3,7 @@
 Easement is a browser extension for reading municipal and zoning codes. It adds a few buttons to code
 pages on Municode and eCode360:
 
-- **Copy for Excel** on any code table pastes straight into Excel, Sheets or Numbers. Title rows, merged
+- **Copy table** on any code table pastes straight into Excel, Sheets or Numbers. Title rows, merged
   cells and footnote markers (`[12]`) are handled, so columns line up. The same button's menu copies the
   table as Markdown or saves it as CSV.
 - **Pin** any section to a drawer on the right, grouped by city and code. Pins stay put across cities,
@@ -14,7 +14,7 @@ pages on Municode and eCode360:
   hit shows the line it matched, with Pin and Cite right there, and matches are marked on the page. It
   never loads other pages, so for the whole code use the site's own search.
 - **Compare** two pins side by side, with word-level differences marked if you want them.
-- **Copy all** pins into Word or Google Docs with headings and tables intact, or download them as one
+- **Copy all** pins as formatted text with headings and tables intact, or download them as one
   Markdown file.
 
 Your pins stay in your browser, and Easement doesn't send anything anywhere.
@@ -26,7 +26,7 @@ eCode360. American Legal Publishing is next.
 
 1. Open `chrome://extensions`, turn on Developer mode, press **Load unpacked**, and pick this folder.
 2. Open any code on [Municode](https://library.municode.com) or [eCode360](https://ecode360.com).
-3. Pin and Cite appear next to each section heading, and Copy for Excel above each table. `Alt+Shift+P`
+3. Pin and Cite appear next to each section heading, and Copy table above each table. `Alt+Shift+P`
    opens your pins.
 
 ## Ground rules
