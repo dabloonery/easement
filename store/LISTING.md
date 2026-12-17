@@ -88,8 +88,8 @@ appears. Upload in this order:
 1. `1-pins.png`: the pins drawer with sections from two places, one opened to its table. "Pin sections from any
    city's code. They wait in one drawer."
 2. `2-cite.png`: a quoted passage and the Cite receipt. "Cite copies a clean citation, and shows exactly what it copied."
-3. `3-copy-for-excel.png`: a table after Copy table, beside the same rows pasted into a plain spreadsheet (drawn
-   from what Easement put on the clipboard). "Zoning tables go straight into Excel, columns lined up."
+3. `3-copy-table.png`: a table after Copy table, beside the same rows pasted into a plain spreadsheet (drawn
+   from what Easement put on the clipboard). "Zoning tables paste into a spreadsheet with the columns lined up."
 4. `4-compare.png`: two places' accessory dwelling unit rules compared, differences marked. "Compare two cities'
    rules side by side, word by word."
 
