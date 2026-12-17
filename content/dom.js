@@ -136,5 +136,20 @@
     return frag;
   }
 
-  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment });
+  // The subsection a selection sits in, like "(B)(2)", read from the markers that start the
+  // paragraphs above it ("(B)", "2.", eCode360's "A." list numbers). Tables are skipped.
+  function subsectionPinpoint(contentEl, range) {
+    if (!range || !contentEl.contains(range.startContainer)) return "";
+    const blocks = [...contentEl.querySelectorAll("*")]
+      .filter((el) => BLOCK.test(el.tagName) && !hasBlockChild(el) && !el.closest("table"));
+    const markersBefore = (container, offset) => {
+      const point = document.createRange();
+      point.setStart(container, offset);
+      return blocks.filter((el) => point.comparePoint(el, 0) <= 0).flatMap((el) => MCW.leadingMarkers(el.textContent));
+    };
+    const end = contentEl.contains(range.endContainer) ? [range.endContainer, range.endOffset] : [range.startContainer, range.startOffset];
+    return MCW.pinpoint(markersBefore(range.startContainer, range.startOffset), markersBefore(...end));
+  }
+
+  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment, subsectionPinpoint });
 })(globalThis);

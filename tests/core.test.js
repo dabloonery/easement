@@ -248,3 +248,38 @@ Deno.test("Headings: all caps become sentence case for display, codes like SF-2 
   assertEquals(MCW.displayHeading("Fences in the R-1 District"), "Fences in the R-1 District");
   assertEquals(MCW.displayHeading(""), "");
 });
+
+Deno.test("subsection markers are read from the start of a paragraph", () => {
+  assertEquals(MCW.leadingMarkers("(B) The minimum front yard"), ["B"]);
+  assertEquals(MCW.leadingMarkers("(B)(2) Have not more than"), ["B", "2"]);
+  assertEquals(MCW.leadingMarkers("A. "), ["A"]);
+  assertEquals(MCW.leadingMarkers("  12. Twelfth item"), ["12"]);
+  assertEquals(MCW.leadingMarkers("The table in this section (A) shows"), []);
+  assertEquals(MCW.leadingMarkers("1.5 acres minimum"), []);
+  assertEquals(MCW.leadingMarkers("No. 4 rebar"), []);
+});
+
+Deno.test("subsection path follows the nesting of marker styles", () => {
+  assertEquals(MCW.subsectionPath(["A", "B", "1", "2"]), ["B", "2"]);
+  assertEquals(MCW.subsectionPath(["A", "1", "a", "B"]), ["B"]);
+  assertEquals(MCW.subsectionPath(["A", "1", "a", "i", "ii"]), ["A", "1", "a", "ii"]);
+  // "i" after "h" is the next letter, not a roman numeral.
+  assertEquals(MCW.subsectionPath(["A", "1", "a", "b", "c", "d", "e", "f", "g", "h", "i"]), ["A", "1", "i"]);
+  assertEquals(MCW.subsectionPath([]), []);
+});
+
+Deno.test("pinpoint keeps only what the start and end of a selection share", () => {
+  assertEquals(MCW.pinpoint(["A", "B", "1", "2"]), "(B)(2)");
+  assertEquals(MCW.pinpoint(["A", "B", "1"], ["A", "B", "1", "2", "3"]), "(B)");
+  assertEquals(MCW.pinpoint(["A"], ["A", "B"]), "");
+  assertEquals(MCW.pinpoint([]), "");
+});
+
+Deno.test("citations carry the subsection pinpoint in every style", () => {
+  const s = { jurisdiction: "Austin, Texas", codeTitle: "Land Development Code", number: "§ 25-2-1463", heading: "SECONDARY APARTMENT REGULATIONS", url: "https://library.municode.com/x", version: "2026" };
+  const opts = { quote: "have not more than 1,100 square feet", pinpoint: "(B)(2)", includeLink: false };
+  assertEquals(MCW.formatCitation(s, "bluebook", opts), '"have not more than 1,100 square feet" Austin, Tex., Land Development Code § 25-2-1463(B)(2) (2026).');
+  assertEquals(MCW.formatCitation(s, "plain", opts), '"have not more than 1,100 square feet" (Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS).');
+  assertEquals(MCW.formatCitation(s, "markdown", { ...opts, includeLink: true }), "> have not more than 1,100 square feet\n>\n> [Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS](https://library.municode.com/x)");
+  assertEquals(MCW.formatCitation(s, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-1463 (2026).");
+});
