@@ -234,6 +234,18 @@
 }
 .mcw-row--undo .db-btn { min-height: 26px; padding: 3px 10px; font-size: var(--text-xs); }
 .mcw-nomatch { margin: 0; padding: var(--space-2); }
+
+/* Find: matches on this page above the pins, each with the line it matched. */
+.mcw-find-head { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-1); font: 500 var(--text-xs)/1.4 var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.mcw-find-meta { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.mcw-hit-go .mcw-chev svg { transform: none; }
+.mcw-snippet { margin: 0; padding: 0 var(--space-3) 6px 34px; font: 400 12.5px/1.5 var(--font-serif); color: var(--ink-soft); overflow-wrap: anywhere; }
+.mcw-snippet mark { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
+.mcw-snippet-more { font: 400 var(--text-xs)/1.4 var(--font-mono); color: var(--muted); }
+/* Pinned reads like the chip on the page: accent outline and filled ribbon, not a filled button. */
+.mcw-hit-actions .mcw-mini[aria-pressed="true"] { background: transparent; color: var(--accent); border-color: var(--accent); }
+.mcw-hit-actions { display: flex; gap: var(--space-1); padding: 0 var(--space-3) var(--space-2) 34px; }
+.mcw-find-note { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--rule); }
 /* Failures, shown on screen as well as read out. Bottom right, above the drawer. */
 .mcw-notice {
   position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 2147483647;

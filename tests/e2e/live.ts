@@ -72,7 +72,7 @@ const H = `
   check("Municode: table buttons appear", await p.until(`return document.querySelectorAll('.mcw-table-host').length >= 2`));
   check("Municode: drawer tab appears", await p.until(`${H} return !!drawer()?.querySelector('.mcw-tab')`));
 
-  // Keyboard focus with no pins yet: the filter box is hidden then, so focus must go somewhere else.
+  // Keyboard focus with no pins yet: focus must land inside the drawer (the Find box).
   await p.evaluate(`${H} drawer().querySelector('.mcw-tab').focus();`);
   await p.key("Enter", "Enter", 13);
   check("Drawer: opening it with no pins puts focus inside it", await p.until(`${H} return inDrawer()`, 3000),
@@ -96,7 +96,7 @@ const H = `
 
   const tsv = await p.evaluate(`${H}
     const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS'));
-    click(host.shadowRoot, 'Copy for Excel');
+    click(host.shadowRoot, 'Copy table');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   const lines = tsv.split("\n");
@@ -147,6 +147,32 @@ const H = `
   check("Municode: version is picked up", /Version .*20\d\d/.test(card.version || ""), JSON.stringify(card));
   await p.shot("municode-drawer");
 
+  // Find: searches the sections loaded on this page and the pins, with Pin and Cite on each hit.
+  const typeFind = (q: string) => p.evaluate(`${H} const f = drawer().querySelector('.mcw-filter input'); f.value = ${JSON.stringify(q)}; f.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 400));`);
+  await typeFind("front yard  setback");
+  const found = await p.evaluate(`${H}
+    const hits = [...drawer().querySelectorAll('.mcw-hit')];
+    return { hits: hits.map((h) => h.querySelector('.mcw-num').textContent), marks: hits.filter((h) => h.querySelector('.mcw-snippet mark')).length,
+      pinSnips: drawer().querySelectorAll('.mcw-row[data-id]:not(.mcw-hit) .mcw-snippet mark').length, lit: CSS.highlights.get('mcw-find')?.size || 0,
+      pinsHead: !!drawer().querySelector('.mcw-find-head') };`);
+  check("Find: lists matching sections on the page, with the line that matched", JSON.stringify(found.hits) === JSON.stringify(["§ 25-2-492", "§ 25-2-493"]) && found.marks === 2, JSON.stringify(found));
+  check("Find: pins that match show the matching line too", found.pinSnips === 2 && found.pinsHead, JSON.stringify(found));
+  check("Find: matches are marked on the page", found.lit >= 2, JSON.stringify(found));
+  await typeFind("which uses are permitted");
+  await p.evaluate(`${H} drawer().querySelector('.mcw-hit [data-ctl=pin]').click();`);
+  check("Find: Pin on a hit pins that section", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '3' && drawer().querySelector('.mcw-hit [data-ctl=pin]').getAttribute('aria-pressed') === 'true'`, 4000));
+  check("Find: focus stays on the hit's Pin button", await p.evaluate(`${H} return drawer().activeElement?.dataset.ctl === 'pin' && !!drawer().activeElement.closest('.mcw-hit')`),
+    await p.evaluate(`${H} return String(drawer().activeElement?.outerHTML).slice(0, 80)`));
+  const hitCite = await p.evaluate(`${H} drawer().querySelector('.mcw-hit [data-ctl=cite]').click(); await new Promise((r) => setTimeout(r, 300)); return await clip();`);
+  check("Find: Cite on a hit copies that section's citation", hitCite.startsWith("Austin, TX Land Development Code § 25-2-491, PERMITTED"), hitCite);
+  await p.evaluate(`${H} drawer().querySelector('.mcw-hit [data-ctl=pin]').click();`);
+  await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '2'`, 4000);
+  await typeFind("no such words anywhere");
+  check("Find: says when nothing matches", await p.evaluate(`${H} return !drawer().querySelector('.mcw-nomatch').hidden && drawer().querySelectorAll('.mcw-hit').length === 0`));
+  await p.evaluate(`${H} drawer().querySelector('.mcw-filter input').focus();`);
+  await p.key("Escape", "Escape", 27);
+  check("Find: Escape clears it first and keeps the drawer open", await p.evaluate(`${H} return drawer().querySelector('.mcw-filter input').value === '' && drawer().querySelector('.mcw-root').classList.contains('is-open') && !CSS.highlights.get('mcw-find') && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`));
+
   const safe = await p.evaluate(`${H} return [...drawer().querySelectorAll('.mcw-body *')].every((e) => [...e.attributes].every((a) => a.name === 'colspan' || a.name === 'rowspan' || e.closest('.mcw-bar--table')));`);
   check("Municode: saved markup has no attributes besides spans", safe);
 }
@@ -163,7 +189,7 @@ const H = `
   const tbl = await p.evaluate(`${H}
     const hosts = document.querySelectorAll('[id="38968864_content"] .mcw-table-host');
     if (hosts.length !== 1) return 'table bars: ' + hosts.length;
-    click(hosts[0].shadowRoot, 'Copy for Excel');
+    click(hosts[0].shadowRoot, 'Copy table');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   check("eCode360: lists get no table bar; header-less tables copy as data", tbl === "\tArea\t5 acres\n\tWidth (feet)\t400\nMaximum lot coverage\t\t10%", JSON.stringify(tbl));

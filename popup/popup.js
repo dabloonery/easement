@@ -98,7 +98,7 @@ function render() {
         MCW.el(document, "span", { class: "pop-pin-line" },
           MCW.el(document, "span", { class: "pop-num", text: pin.number || "" }),
           MCW.el(document, "span", { class: "pop-place", text: pin.jurisdiction || "" })),
-        MCW.el(document, "span", { class: "pop-heading", text: pin.heading || "" })),
+        MCW.el(document, "span", { class: "pop-heading", text: MCW.displayHeading(pin.heading) })),
       status, cite);
   }));
 }
@@ -107,7 +107,7 @@ $("#copy-all").addEventListener("click", async () => {
   const ok = await copyAll();
   const lbl = $("#copy-all .lbl");
   lbl.textContent = ok ? "Copied" : "Couldn't copy";
-  $("#recent-note").textContent = ok ? `Copied ${state.pins.length} pins. Paste them into Word or Google Docs.` : "Couldn't copy. Try again.";
+  $("#recent-note").textContent = ok ? `Copied ${state.pins.length} pins, with their headings and tables.` : "Couldn't copy. Try again.";
   setTimeout(() => { lbl.textContent = "Copy all"; }, 1600);
 });
 

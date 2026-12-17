@@ -243,7 +243,7 @@
   // One control per table: Copy for Excel, with Markdown and CSV in a one-level menu, and a size
   // readout so people can check the title rows were handled before they paste.
   function tableTools(doc, { read, filename, announce, withSize = true }) {
-    const main = btn(doc, { icon: "table", label: "Copy for Excel", cls: "mcw-mini mcw-split-main", title: "Copy as cells you can paste into Excel, Sheets or Numbers",
+    const main = btn(doc, { icon: "table", label: "Copy table", cls: "mcw-mini mcw-split-main", title: "Copy the cells, so the columns line up when you paste into a spreadsheet",
       onclick: async () => { if (await copyText(MCW.tableToTSV(read()))) { flash(main, "Copied"); announce?.("Table copied. Paste it into a spreadsheet."); } else copyFailed(main, announce); } });
     const arrow = btn(doc, { icon: "caret", cls: "mcw-mini mcw-split-arrow", aria: "More ways to copy this table" });
     arrow.setAttribute("aria-haspopup", "menu");
@@ -372,7 +372,7 @@
       el(doc, "ul", { class: "mcw-steps" },
         el(doc, "li", {}, sample("ribbon", "Pin"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Pin: " }), "Keeps a section here, from any city or code, until you remove it.")),
         el(doc, "li", {}, sample("cite", "Cite"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Cite: " }), "Copies a citation. Select text first to quote it.")),
-        el(doc, "li", {}, sample("table", "Excel"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Copy for Excel: " }), "Copies a table with the columns lined up."))),
+        el(doc, "li", {}, sample("table", "Copy table"), el(doc, "span", {}, el(doc, "span", { class: "db-sr-only", text: "Copy table: " }), "Copies a table with the columns lined up."))),
       el(doc, "p", { class: "db-meta" }, "Open or close pins: ", el(doc, "kbd", { text: "Alt" }), " + ", el(doc, "kbd", { text: "Shift" }), " + ", el(doc, "kbd", { text: "P" })));
 
     // Compare is a mode: checkboxes show only while picking, with a count and the two buttons.
@@ -384,15 +384,29 @@
       el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", text: "Cancel", onclick: () => setPicking(false) }),
       doCompare);
 
-    const filter = el(doc, "input", { class: "db-input", type: "search", placeholder: "Filter by number, heading or text", "aria-label": "Filter pins by number, heading or text" });
-    filter.addEventListener("input", () => render());
+    // Find: searches the sections loaded on this page and your pins. Enter goes to the first hit on
+    // the page; Escape clears it before it closes the drawer.
+    const filter = el(doc, "input", { class: "db-input", type: "search", placeholder: "Find on this page and in your pins", "aria-label": "Find on this page and in your pins" });
+    let findTimer = null;
+    filter.addEventListener("input", () => { clearTimeout(findTimer); findTimer = setTimeout(render, 120); });
+    filter.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        clearTimeout(findTimer);
+        render();
+        const first = list.querySelector(".mcw-hit");
+        if (first) api.find.goTo(first.dataset.key);
+        else announce("No matches on this page.");
+        e.preventDefault();
+      }
+      if (e.key === "Escape" && filter.value) { filter.value = ""; render(); e.stopPropagation(); e.preventDefault(); }
+    });
     const list = el(doc, "div", { class: "mcw-list" });
-    const noMatch = el(doc, "p", { class: "db-soft mcw-nomatch", text: "No pins match that filter." });
+    const noMatch = el(doc, "p", { class: "db-soft mcw-nomatch", text: "Nothing on this page or in your pins matches that." });
 
     const copyAllBtn = el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", onclick: async () => {
       const ok = await api.copyAll();
       flash(copyAllBtn, ok ? "Copied" : "Couldn't copy", !ok);
-    } }, el(doc, "span", { html: ICONS.copy }), el(doc, "span", { class: "lbl", text: "Copy all for Word or Docs" }));
+    } }, el(doc, "span", { html: ICONS.copy }), el(doc, "span", { class: "lbl", text: "Copy all" }));
     const footer = el(doc, "footer", { class: "mcw-foot" },
       el(doc, "span", { class: "db-meta", text: "Saved in this browser" }),
       el(doc, "span", { class: "mcw-foot-actions" },
@@ -470,7 +484,7 @@
     }
 
     // ---- Keeping keyboard focus in place ----
-    // The first useful thing in the drawer: the filter (shown from five pins), the first row, or the title.
+    // The first useful thing in the drawer: the Find box.
     function focusInDrawer() {
       const visible = (e) => e && !e.closest("[hidden]");
       const target = [filter, list.querySelector("[data-ctl=toggle]")].find(visible) || title;
@@ -606,14 +620,14 @@
       }, 8000);
     }
 
-    function row(pin) {
+    function row(pin, hit) {
       const name = label(pin);
       const expanded = openIds.has(pin.id);
       const id = bodyId(pin.id);
       const toggle = el(doc, "button", { type: "button", class: "mcw-row-toggle", "aria-expanded": String(expanded), "aria-controls": id, dataset: { ctl: "toggle" } },
         el(doc, "span", { class: "mcw-chev", html: ICONS.chevron }),
         el(doc, "span", { class: "mcw-num", text: pin.number || "" }),
-        el(doc, "span", { class: "mcw-heading", text: pin.heading || "" }));
+        el(doc, "span", { class: "mcw-heading", text: MCW.displayHeading(pin.heading) }));
       const quickCite = el(doc, "button", { type: "button", class: "db-btn db-btn--icon mcw-quick", "aria-label": `Copy citation for ${name}`, title: "Copy a citation", html: ICONS.cite, dataset: { ctl: "quickcite" } });
       quickCite.addEventListener("click", () => citePin(pin, quickCite));
 
@@ -670,7 +684,57 @@
           pickBox && el(doc, "label", { class: "mcw-pick" }, pickBox),
           toggle,
           !picking && quickCite),
+        hit && snippet(hit),
         body);
+    }
+
+    // ---- Find results on this page ----
+    function snippet(hit) {
+      const s = hit.snippets[0];
+      if (!s) return null;
+      return el(doc, "p", { class: "mcw-snippet" }, s.before, el(doc, "mark", { text: s.match }), s.after,
+        hit.count > 1 ? el(doc, "span", { class: "mcw-snippet-more", text: ` · ${hit.count} matches` }) : null);
+    }
+    function hitRow(h) {
+      const name = h.number || h.heading || "section";
+      const go = el(doc, "button", { type: "button", class: "mcw-row-toggle mcw-hit-go", title: "Go to this section", dataset: { ctl: "go" }, onclick: () => api.find.goTo(h.key) },
+        el(doc, "span", { class: "mcw-chev", html: ICONS.chevron }),
+        el(doc, "span", { class: "mcw-num", text: h.number || "" }),
+        el(doc, "span", { class: "mcw-heading", text: MCW.displayHeading(h.heading) }));
+      const pinB = btn(doc, { icon: h.pinned ? "ribbonFilled" : "ribbon", label: h.pinned ? "Pinned" : "Pin", ctl: "pin",
+        aria: h.pinned ? `Remove ${name} from your pins` : `Pin ${name}`, onclick: async () => {
+          pendingFocus = { id: `hit:${h.key}`, ctl: "pin" };
+          if ((await api.find.pin(h.key)) == null) { pendingFocus = null; flash(pinB, "Couldn't pin", true); }
+        } });
+      pinB.setAttribute("aria-pressed", String(h.pinned));
+      const citeB = btn(doc, { icon: "cite", label: "Cite", ctl: "cite", aria: `Copy a citation for ${name}`, onclick: async () => {
+        const r = await api.find.cite(h.key);
+        if (!r?.ok) { copyFailed(citeB, announce); return; }
+        flash(citeB, "Copied");
+        showReceipt({ anchor: citeB, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle,
+          onStyle: (style) => api.find.recite(h.key, style) });
+      } });
+      return el(doc, "li", { class: "mcw-row mcw-hit", dataset: { id: `hit:${h.key}`, key: h.key } },
+        el(doc, "div", { class: "mcw-row-head" }, go),
+        snippet(h),
+        el(doc, "div", { class: "mcw-hit-actions" }, pinB, citeB));
+    }
+    // Same layout as the pins below: a section label, then a group headed by place and code.
+    const findHead = (text, meta) => el(doc, "h3", { class: "mcw-find-head" }, el(doc, "span", { text }), meta && el(doc, "span", { class: "mcw-find-meta", text: meta }));
+    function pageHits(hits) {
+      const total = hits.reduce((n, h) => n + h.count, 0);
+      const ctx = api.find.context();
+      const head = el(doc, "div", { class: "mcw-group-head" },
+        el(doc, "span", { class: "mcw-group-place", text: ctx.jurisdiction || "This page" }),
+        el(doc, "span", { class: "mcw-group-code", text: ctx.codeTitle || "" }),
+        el(doc, "span", { class: "mcw-group-count", "aria-label": `${hits.length} sections`, text: String(hits.length) }));
+      const note = el(doc, "p", { class: "mcw-find-note db-meta", text: hits.length
+        ? "Only sections loaded on this page are searched. Scroll down to load more, or use the site's own search for the whole code."
+        : "No matches in the sections loaded on this page. Scroll down to load more, or use the site's own search for the whole code." });
+      return [
+        findHead("On this page", hits.length ? `${total} ${total === 1 ? "match" : "matches"}` : "No matches"),
+        el(doc, "section", { class: "mcw-group mcw-find", "aria-label": "Matches on this page" },
+          head, hits.length ? el(doc, "ul", { class: "mcw-rows" }, ...hits.map(hitRow)) : null, note)];
     }
 
     async function citePin(pin, button) {
@@ -691,9 +755,18 @@
       host.dataset.theme = settings.theme;
       picked = picked.filter((id) => pins.some((p) => p.id === id));
       for (const id of undos.keys()) if (pins.some((p) => p.id === id)) { clearTimeout(undos.get(id).timer); undos.delete(id); }
-      const q = MCW.clean(filter.value).toLowerCase();
-      const match = (p) => !q || `${p.jurisdiction} ${p.number} ${p.heading} ${p.codeTitle}`.toLowerCase().includes(q) || String(p.text || "").toLowerCase().includes(q);
+      const q = MCW.clean(filter.value);
+      const re = MCW.findPattern(q);
+      const found = new Map(); // pin id -> findInText result, for the snippet under the row
+      const match = (p) => {
+        if (!re) return true;
+        const hit = MCW.findInText(p.text, q, { max: 1 });
+        if (hit.count) { found.set(p.id, hit); return true; }
+        return MCW.findInText(`${p.jurisdiction} ${p.number} ${p.heading} ${p.codeTitle}`, q).count > 0;
+      };
       const shown = [...pins.filter(match), ...[...undos.values()].map((u) => ({ ...u.pin, _undo: true }))];
+      const hits = re ? api.find.search(q) : [];
+      api.find.highlight(re ? q : "");
       const active = shadow.activeElement;
       const hadFocus = !!active && list.contains(active);
       const key = hadFocus ? focusKey(active) : null;
@@ -705,21 +778,23 @@
         nextAfter = ids.slice(i + 1).find((x) => x !== pendingFocus.next) || ids.slice(0, i).reverse()[0] || null;
       }
 
-      list.replaceChildren(...MCW.groupPins(shown).map((g) => {
+      const pinGroups = MCW.groupPins(shown).map((g) => {
         const gid = `mcw-g-${encodeURIComponent(g.key).replace(/%/g, "")}`.slice(0, 80);
         return el(doc, "section", { class: "mcw-group", "aria-labelledby": gid },
           el(doc, "h3", { class: "mcw-group-head", id: gid },
             el(doc, "span", { class: "mcw-group-place", text: g.jurisdiction || "Unknown place" }),
             el(doc, "span", { class: "mcw-group-code", text: g.codeTitle }),
             el(doc, "span", { class: "mcw-group-count", "aria-label": `${g.pins.filter((p) => !p._undo).length} pinned`, text: String(g.pins.filter((p) => !p._undo).length) })),
-          el(doc, "ul", { class: "mcw-rows" }, ...g.pins.map((p) => (p._undo ? undoRow(undos.get(p.id)) : row(p)))));
-      }));
+          el(doc, "ul", { class: "mcw-rows" }, ...g.pins.map((p) => (p._undo ? undoRow(undos.get(p.id)) : row(p, found.get(p.id))))));
+      });
+      list.replaceChildren(...[
+        ...(re ? pageHits(hits) : []),
+        re && pins.length > 0 && shown.length > 0 && findHead("In your pins", `${shown.length} ${shown.length === 1 ? "pin" : "pins"}`),
+        ...pinGroups].filter(Boolean));
 
       const n = pins.length;
-      empty.hidden = n > 0 || undos.size > 0;
-      noMatch.hidden = n === 0 || shown.length > 0;
-      filter.parentElement.hidden = n < 5;
-      if (n < 5 && filter.value) filter.value = "";
+      empty.hidden = n > 0 || undos.size > 0 || !!re;
+      noMatch.hidden = !re || shown.length > 0 || hits.length > 0;
       compareBtn.hidden = n < 2 && !picking;
       pickbar.hidden = !picking;
       footer.hidden = n === 0;
@@ -766,7 +841,7 @@
           el(doc, "span", { class: "mcw-side", text: side }),
           el(doc, "span", { class: "mcw-num", text: pin.number }),
           el(doc, "span", { class: "db-meta", text: pin.jurisdiction }),
-          el(doc, "p", { class: "mcw-heading", text: pin.heading })),
+          el(doc, "p", { class: "mcw-heading", text: MCW.displayHeading(pin.heading) })),
         body);
       const draw = () => {
         const colA = el(doc, "div", { class: "mcw-col-body" });
@@ -826,6 +901,7 @@
       announce,
       toggle: () => setOpen(!open),
       isOpen: () => open,
+      finding: () => open && !!MCW.findPattern(filter.value),
     };
   }
 

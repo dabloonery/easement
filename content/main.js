@@ -75,8 +75,72 @@
     };
   }
 
+  // ---- Find on this page ----------------------------------------------------------------
+  // Searches only what's already on the page (the sections the site has loaded), never other pages.
+  const find = {
+    sections: new Map(), // key -> section, from the last search
+    search(query) {
+      find.sections.clear();
+      const hits = [];
+      for (const section of adapter.sections()) {
+        // Tables come out of readableText as Markdown rows; for a snippet, cells read better as "a · b".
+        const text = MCW.readableText(section.contentEl, adapter.skip)
+          .replace(/^[\s|:-]*-{3}[\s|:-]*$/gm, "")
+          .replace(/^\s*\|\s*|\s*\|\s*$/gm, "")
+          .replace(/(?:\s*\|)+\s*/g, " · ");
+        const body = MCW.findInText(text, query);
+        const head = MCW.findInText(`${section.number} ${section.heading}`, query, { max: 0 });
+        const count = body.count + head.count;
+        if (!count) continue;
+        find.sections.set(section.key, section);
+        hits.push({ key: section.key, number: section.number, heading: section.heading, pinned: pinnedSet.has(section.key), count, snippets: body.snippets });
+      }
+      return hits;
+    },
+    // Marks every match in the loaded sections, like the browser's own Find. Matches split across
+    // two text nodes (say, half in a link) aren't marked, but they're still listed in the drawer.
+    highlight(query) {
+      if (!globalThis.CSS?.highlights || !globalThis.Highlight) return;
+      const re = MCW.findPattern(query);
+      if (!re) { CSS.highlights.delete("mcw-find"); return; }
+      if (!document.getElementById("mcw-find-style")) {
+        const style = document.createElement("style");
+        style.id = "mcw-find-style";
+        style.textContent = "::highlight(mcw-find){background-color:Mark;color:MarkText}";
+        (document.head || document.documentElement).append(style);
+      }
+      const ranges = [];
+      for (const section of adapter.sections()) {
+        const walker = document.createTreeWalker(section.contentEl, NodeFilter.SHOW_TEXT, {
+          acceptNode: (n) => (n.parentElement?.closest(".mcw-host") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+        });
+        for (let node = walker.nextNode(); node && ranges.length < 2000; node = walker.nextNode()) {
+          for (const m of node.data.matchAll(re)) {
+            const r = new Range();
+            r.setStart(node, m.index);
+            r.setEnd(node, m.index + m[0].length);
+            ranges.push(r);
+          }
+        }
+      }
+      CSS.highlights.set("mcw-find", new Highlight(...ranges));
+    },
+    goTo(key) {
+      const section = find.sections.get(key) || adapter.sections().find((s) => s.key === key);
+      if (!section) { drawer.announce("That section isn't on the page anymore. Search again.", failed); return; }
+      (section.root || section.headingEl).scrollIntoView({ behavior: "smooth", block: "start" });
+      drawer.announce(`Showing ${section.number || section.heading}.`);
+    },
+    context: () => adapter.context(),
+    section: (key) => find.sections.get(key) || adapter.sections().find((s) => s.key === key),
+    pin(key) { const s = find.section(key); return s ? sectionCtx.togglePin(s) : Promise.resolve(null); },
+    cite(key) { const s = find.section(key); return s ? sectionCtx.cite(s) : Promise.resolve(null); },
+    recite(key, style) { const s = find.section(key); return s ? sectionCtx.recite(s, "", style) : Promise.resolve(null); },
+  };
+
   const drawer = await MCW.createDrawer({
     state,
+    find,
     drawerOpen: !!state.drawerOpen,
     setDrawerOpen: (open) => send("drawer", { open }).catch(() => {}),
     setSettings: (patch) => { Object.assign(state.settings, patch); drawer?.render(); return send("settings", patch).catch(() => {}); },
@@ -100,7 +164,7 @@
       if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to copy."); return false; }
       const pins = cleanPins();
       const ok = await MCW.copyRich(MCW.pinsToHtml(pins, state.settings.citationStyle), MCW.pinsToText(pins, state.settings.citationStyle));
-      drawer.announce(ok ? `Copied ${pins.length} pins. Paste them into Word or Google Docs.` : MCW.COPY_FAILED, ok ? {} : failed);
+      drawer.announce(ok ? `Copied ${pins.length} pins, with their headings and tables.` : MCW.COPY_FAILED, ok ? {} : failed);
       return ok;
     },
     exportPins: () => {
@@ -180,6 +244,8 @@
     } finally {
       scanning = false;
     }
+    // Sections loaded while Find is open join the results.
+    if (drawer.finding()) drawer.render();
   }
 
   function refreshBars() {

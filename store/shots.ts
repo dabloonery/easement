@@ -70,14 +70,14 @@ await e.until(`${H_} return !!barFor('§ 210-14')`);
 await e.evaluate(`${H_} click(barFor('§ 210-14').shadowRoot, 'Pin'); await sleep(300);`);
 await e.until(`${H_} return drawer().querySelector('.mcw-tab-count').textContent === '4'`);
 
-// 3. Copy for Excel: the press, and what landed on the clipboard (store/art.html draws it as a spreadsheet).
+// 3. Copy table: the press, and what landed on the clipboard (store/art.html draws it as a spreadsheet).
 await m.front();
 await wait(300);
 await m.evaluate(`window.scrollTo(0, 0);`);
 const tsv = await m.evaluate(`
   const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S17.20.030DEST'));
   host.scrollIntoView({ block: 'center' });
-  [...host.shadowRoot.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Copy for Excel')).click();
+  [...host.shadowRoot.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Copy table')).click();
   await new Promise((r) => setTimeout(r, 400));
   return navigator.clipboard.readText();`);
 await Deno.writeTextFile(`${OUT}/excel.tsv`, tsv);
