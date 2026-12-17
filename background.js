@@ -86,8 +86,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const { storageVersion } = await chrome.storage.local.get("storageVersion");
-  if (storageVersion !== STORAGE_VERSION) await chrome.storage.local.set({ storageVersion: STORAGE_VERSION });
+  try {
+    const { storageVersion } = await chrome.storage.local.get("storageVersion");
+    if (storageVersion !== STORAGE_VERSION) await chrome.storage.local.set({ storageVersion: STORAGE_VERSION });
+  } catch (err) {
+    console.warn("[Easement] Could not record the storage version:", err);
+  }
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "mcw-cite-selection",

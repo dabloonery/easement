@@ -115,7 +115,9 @@ function openSettings() {
   $("#settings-body").replaceChildren(MCW.buildSettings(document, {
     settings: { ...state.settings },
     pinCount: () => state.pins.length,
-    save: async (patch) => { state.settings = await send("settings", patch); applyTheme(); },
+    save: (patch) => send("settings", patch)
+      .then((settings) => { state.settings = settings; applyTheme(); })
+      .catch((err) => console.warn("[Easement] Could not save settings:", err)),
     copyAll,
     exportPins,
     clearPins: async () => { await send("clearPins"); state.pins = []; render(); },
@@ -166,4 +168,4 @@ $("#open-settings").addEventListener("click", (e) => {
       $("#needs-reload").hidden = false;
     }
   });
-})();
+})().catch((err) => console.warn("[Easement] Popup could not load:", err));
