@@ -6,6 +6,7 @@ const PORT = 9223;
 const MUNICODE = "https://library.municode.com/tx/austin/codes/land_development_code?nodeId=TIT25LADE_CH25-2ZO_SUBCHAPTER_CUSDERE_ART2PRUSDERE_DIV1RETA_S25-2-492SIDERE";
 const ECODE = "https://ecode360.com/38968822";
 const SHOTS = Deno.env.get("SHOTS") || ".";
+const TMP = Deno.env.get("E2E_TMP")!;
 const ext = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 
 const results: string[] = [];
@@ -19,6 +20,18 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const c = await connect(PORT);
 let extId = "";
 extId = (await c.send("Extensions.loadUnpacked", { path: ext })).id;
+
+// Runs `press` (which should open a file picker) and hands the picker `path`.
+async function pickFile(sessionId: string, path: string, press: () => Promise<unknown>) {
+  await c.send("Page.enable", {}, sessionId);
+  await c.send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId);
+  const opened = new Promise<any>((res, rej) => {
+    const t = setTimeout(() => rej(new Error("no file picker opened")), 5000);
+    c.on((m) => { if (m.method === "Page.fileChooserOpened" && m.sessionId === sessionId) { clearTimeout(t); res(m.params); } });
+  });
+  await press();
+  await c.send("DOM.setFileInputFiles", { files: [path], backendNodeId: (await opened).backendNodeId }, sessionId);
+}
 
 async function openPage(url: string) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
@@ -52,7 +65,7 @@ async function openPage(url: string) {
     await wait(150);
   };
   await c.send("Page.bringToFront", {}, sessionId);
-  return { evaluate, until, shot, key };
+  return { evaluate, until, shot, key, sessionId };
 }
 
 // Helpers run inside the page. Our shadow roots are open, so the page can reach the buttons.
@@ -315,6 +328,38 @@ const H = `
   await p.evaluate(`${H} drawer().activeElement.blur(); return true;`);
   check("Drawer: without Undo the removal sticks after 8 seconds", await p.until(`${H} return drawer().querySelectorAll('.mcw-row--undo').length === 0 && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 12000));
   await p.shot("drawer-rows");
+
+  const cites = await p.evaluate(`${H} click(drawer().querySelector('.mcw-foot'), 'Copy citations'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  const saved = async () => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.storage.local.get("pins").then((g) => g.pins)` }, swSession)).result.value;
+  const before = await saved();
+  check("Copy citations: one line per pin, with the link", cites.trim().split("\n").length === before.length && before.every((pin: any) => cites.includes(pin.url)) && !cites.includes("\n\n"), JSON.stringify(cites));
+
+  // Backup: download it, clear the pins, restore the file.
+  await c.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: TMP });
+  await p.evaluate(`${H} click(drawer(), 'Settings'); click(drawer().querySelector('dialog[open]'), 'Download backup');`);
+  const file = `${TMP}/easement-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  let backup: any = null;
+  for (let i = 0; i < 20 && !backup; i += 1) { await wait(200); try { backup = JSON.parse(await Deno.readTextFile(file)); } catch { /* not written yet */ } }
+  check("Backup: downloads one file with every pin", JSON.stringify(backup?.pins) === JSON.stringify(before), JSON.stringify(backup).slice(0, 200));
+  // Markup in the file that Easement would never have saved must not come back in.
+  const goodHtml = backup.pins[0].html;
+  backup.pins[0].html += `<img src="x" onerror="alert(1)"><script>alert(1)</` + `script><p onclick="alert(1)">extra</p>`;
+  await Deno.writeTextFile(`${TMP}/edited.json`, JSON.stringify(backup));
+  await Deno.writeTextFile(`${TMP}/other.json`, `{"hello":1}`);
+  await p.evaluate(`${H} const d = drawer().querySelector('dialog[open]'); click(d, 'Clear pins'); click(d, 'Press again to clear');`);
+  await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 0`, 4000);
+  const restore = (path: string) => pickFile(p.sessionId, path, () => p.evaluate(`${H} click(drawer().querySelector('dialog[open]'), 'Restore a backup');`));
+  const says = (text: string) => p.until(`${H} return drawer().querySelector('dialog[open]').textContent.includes(${JSON.stringify(text)})`, 4000);
+  await restore(`${TMP}/other.json`);
+  check("Backup: another file is turned down, with a reason", await says("That isn't an Easement backup.") && (await saved()).length === 0);
+  await restore(`${TMP}/edited.json`);
+  check("Backup: restoring brings the pins back", await says("Restored 2 pins.") && await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 4000));
+  const after = await saved();
+  check("Backup: restored markup is sanitized", after[0].html === `${goodHtml}<p>extra</p>`, after[0].html.slice(-200));
+  const rest = (pins: any[]) => JSON.stringify(pins.map((x) => Object.entries({ ...x, html: "" }).sort()));
+  check("Backup: everything else about a pin comes back the same", rest(after) === rest(before), rest(after).slice(0, 300));
+  await p.shot("settings-backup");
+  await p.evaluate(`${H} drawer().querySelector('dialog[open]').close();`);
 }
 
 // ---- Popup ------------------------------------------------------------------------------------
@@ -327,9 +372,13 @@ const H = `
     await c.send("Emulation.setDeviceMetricsOverride", { width: 340, height: 600, deviceScaleFactor: 1, mobile: false }, sessionId);
     await wait(1200);
     const r = await c.send("Runtime.evaluate", { expression: `document.querySelector('#pin-count').textContent + ' | ' + !document.querySelector('#off-site').hidden`, returnByValue: true }, sessionId);
-    check("Popup: shows the pin count and the off-site note", r.result.value === "2 pinned, saved in this browser | true", r.result.value);
+    check("Popup: shows the pin count and the off-site note", r.result.value === "2 pinned | true", r.result.value);
     const recent = (await c.send("Runtime.evaluate", { expression: `document.querySelectorAll('#recent-list li').length + ' ' + !!document.querySelector('#recent-list button[aria-label^="Copy citation for"]') + ' ' + !document.querySelector('#copy-all').hidden`, returnByValue: true }, sessionId)).result.value;
     check("Popup: lists recent pins with Cite, and Copy all", recent === "2 true true", recent);
+    const shape = (await c.send("Runtime.evaluate", { expression: `document.querySelector('#help-shape').href + ' ' + document.querySelector('.pop-help').textContent`, returnByValue: true }, sessionId)).result.value;
+    check("Popup: Help shape Easement is an email link, with the address written out", shape.startsWith("mailto:hello@dabloonery.com?") && shape.endsWith("hello@dabloonery.com"), shape);
+    const main = await c.send("Page.captureScreenshot", { format: "png" }, sessionId);
+    await Deno.writeFile(`${SHOTS}/popup-main.png`, Uint8Array.from(atob(main.data), (ch) => ch.charCodeAt(0)));
     // Settings is a view in the popup itself, so Chrome grows the popup to fit (up to 600 px).
     await c.send("Runtime.evaluate", { expression: `document.querySelector('#open-settings').focus(); document.querySelector('#open-settings').click()`, userGesture: true }, sessionId);
     await wait(300);
@@ -347,6 +396,19 @@ const H = `
     await wait(300);
     const { data } = await c.send("Page.captureScreenshot", { format: "png" }, sessionId);
     await Deno.writeFile(`${SHOTS}/popup-about.png`, Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)));
+
+    // Restore from the popup happens in a tab, at #backup, so the file picker can't close it.
+    const tab = await c.send("Target.createTarget", { url: `chrome-extension://${id}/popup/popup.html#backup` });
+    const tabSession = (await c.send("Target.attachToTarget", { targetId: tab.targetId, flatten: true })).sessionId;
+    await wait(1200);
+    const run = async (expression: string) => (await c.send("Runtime.evaluate", { expression, returnByValue: true, userGesture: true }, tabSession)).result.value;
+    check("Popup: #backup opens on the Restore button", await run(`document.activeElement.textContent`) === "Restore a backup");
+    await pickFile(tabSession, `${TMP}/edited.json`, () => run(`document.activeElement.click()`));
+    await wait(600);
+    const again = await run(`document.querySelector('#settings').textContent`);
+    check("Popup: restoring again never doubles or replaces a pin", again.includes("Nothing to restore. 2 were already here."), again.slice(-400));
+    const inTab = await c.send("Page.captureScreenshot", { format: "png" }, tabSession);
+    await Deno.writeFile(`${SHOTS}/popup-backup.png`, Uint8Array.from(atob(inTab.data), (ch) => ch.charCodeAt(0)));
   }
 }
 

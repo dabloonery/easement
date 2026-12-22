@@ -283,3 +283,45 @@ Deno.test("citations carry the subsection pinpoint in every style", () => {
   assertEquals(MCW.formatCitation(s, "markdown", { ...opts, includeLink: true }), "> have not more than 1,100 square feet\n>\n> [Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS](https://library.municode.com/x)");
   assertEquals(MCW.formatCitation(s, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-1463 (2026).");
 });
+
+const PINS = [
+  { id: "a", platform: "municode", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", version: "2026", number: "§ 25-2-1463", heading: "Secondary apartments", url: "https://library.municode.com/a", text: "A", html: "<p>A</p>", pinnedAt: 1 },
+  { id: "b", platform: "municode", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", version: "2026", number: "§ 25-2-492", heading: "Site development", url: "https://library.municode.com/b", text: "B", html: "", pinnedAt: 2 },
+  { id: "c", platform: "ecode360", jurisdiction: "Albany, NY", codeTitle: "Code", version: "2025", number: "§ 375-1", heading: "Title", url: "https://ecode360.com/1", text: "C", html: "", pinnedAt: 3 },
+];
+
+Deno.test("Copy citations: one per line, by place, then in section order", () => {
+  const order = PINS.map((p) => p.id);
+  assertEquals(MCW.pinsToCitations(PINS, "bluebook", { includeLink: false }), [
+    "Albany, N.Y., Code § 375-1 (2025).",
+    "Austin, Tex., Land Development Code § 25-2-492 (2026).",
+    "Austin, Tex., Land Development Code § 25-2-1463 (2026).",
+  ].join("\n") + "\n");
+  assertEquals(PINS.map((p) => p.id), order); // the pins themselves aren't reordered
+  assert(MCW.pinsToCitations(PINS, "plain").includes("§ 375-1, Title. https://ecode360.com/1\n"));
+  assert(MCW.pinsToCitations(PINS, "markdown").startsWith("- [Albany, NY Code § 375-1, Title](https://ecode360.com/1)\n- ["));
+  assertEquals(MCW.pinsToCitations([], "plain"), "");
+});
+
+Deno.test("a backup reads back as the same pins", () => {
+  assertEquals(MCW.parseBackup(MCW.pinsToBackup(PINS)), { pins: PINS, skipped: 0 });
+});
+
+Deno.test("a backup file is checked before anything in it is used", () => {
+  const message = (json) => { try { MCW.parseBackup(json); return ""; } catch (e) { return e.message; } };
+  for (const bad of ["", "not json", "null", "[]", '{"pins":[]}', '{"app":"easement","backupVersion":1}']) assert(message(bad).startsWith("That isn't an Easement backup."), bad);
+  assert(message('{"app":"easement","backupVersion":2,"pins":[]}').includes("newer version"));
+  const { pins, skipped } = MCW.parseBackup(JSON.stringify({ app: "easement", backupVersion: 1, pins: [
+    null, { id: "x" }, { id: "x", url: "javascript:alert(1)" }, { url: "https://ecode360.com/1" },
+    { id: "ok", url: "https://ecode360.com/2", number: 7, heading: "H", pinnedAt: "soon", surprise: "no" },
+  ] }));
+  assertEquals(skipped, 4);
+  assertEquals(pins, [{ id: "ok", platform: "", jurisdiction: "", codeTitle: "", version: "", number: "", heading: "H", url: "https://ecode360.com/2", text: "", html: "", pinnedAt: 0 }]);
+});
+
+Deno.test("restoring says what happened", () => {
+  assertEquals(MCW.restoreSummary({ added: 1, already: 0, skipped: 0 }), "Restored 1 pin.");
+  assertEquals(MCW.restoreSummary({ added: 3, already: 1, skipped: 0 }), "Restored 3 pins. 1 was already here.");
+  assertEquals(MCW.restoreSummary({ added: 0, already: 2, skipped: 1 }), "Nothing to restore. 2 were already here. 1 pin couldn't be read.");
+  assertEquals(MCW.restoreSummary({ added: 0, already: 0, skipped: 0 }), "That backup has no pins in it.");
+});

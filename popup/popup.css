@@ -26,9 +26,13 @@ body { width: 340px; }
 .pop-note { padding: 0 var(--space-3); overflow-wrap: anywhere; }
 .pop-note:not(:empty) { padding: 6px var(--space-3); border-top: 1px solid var(--rule); }
 .pop-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-top: 1px solid var(--rule); background: var(--raised); min-height: 40px; }
-.pop-foot .db-btn { min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); }
+.pop-foot .db-btn { min-height: 28px; padding: 4px 8px; gap: 5px; font-size: var(--text-xs); white-space: nowrap; }
 .pop-foot .db-btn svg { width: 14px; height: 14px; }
-#copy-all-icon { display: flex; }
+#copy-all-icon, #copy-citations-icon { display: flex; }
+.pop-foot .db-meta { margin-right: auto; }
+.pop-help { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+/* The address is written out for people whose browser has no mail app to open. */
+.pop-help .db-meta { user-select: text; }
 .mcw-preview {
   margin: 0; padding: var(--space-2) var(--space-3);
   background: var(--sunken); border: 1px solid var(--rule); border-radius: var(--radius-sm);

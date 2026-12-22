@@ -39,10 +39,12 @@ Standing rules:
 - `background.js`: the only writer to `chrome.storage.local` (queued, so two tabs can't undo each
   other), the right-click "Copy with citation" item and the `Alt+Shift+P` shortcut.
 - `popup/`: open the drawer on this tab (or Reload page where Easement isn't running yet), recent pins
-  with Cite, Copy all, Settings and About.
+  with Cite, Copy citations, Copy all, Settings and About. `popup.html#backup` is the same page in a tab, where
+  Restore can wait for the file picker.
 
 Storage: `pins` (array of pinned sections, each with sanitized `html` and plain `text`),
-`settings`, `storageVersion`. Whether the drawer is open is kept per tab in `chrome.storage.session`
+`settings`, `storageVersion`. A new field on a pin also goes in `PIN_FIELDS` in `lib/core.js`, or restoring a backup
+drops it. Whether the drawer is open is kept per tab in `chrome.storage.session`
 (`drawer:<tabId>`). Shape changes bump `STORAGE_VERSION` in `background.js`.
 
 ## Adding a publisher
