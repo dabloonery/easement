@@ -283,3 +283,12 @@ Deno.test("citations carry the subsection pinpoint in every style", () => {
   assertEquals(MCW.formatCitation(s, "markdown", { ...opts, includeLink: true }), "> have not more than 1,100 square feet\n>\n> [Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS](https://library.municode.com/x)");
   assertEquals(MCW.formatCitation(s, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-1463 (2026).");
 });
+
+Deno.test("American Legal: place from the breadcrumb, or from the code's name in the address", () => {
+  assertEquals(MCW.parseSectionLabel("§ 1-1-1 TITLE OF CODE."), { number: "§ 1-1-1", heading: "TITLE OF CODE" });
+  assertEquals(MCW.amlegalPlace(["NM", "Albuquerque", "Albuquerque Code of Ordinances"], "albuquerque_nm"), "Albuquerque, NM");
+  assertEquals(MCW.amlegalPlace([], "albuquerque_nm"), "Albuquerque, NM");
+  assertEquals(MCW.amlegalPlace([], "san_marcos_tx"), "San Marcos, TX");
+  assertEquals(MCW.amlegalPlace([], "albuqido"), "");
+  assertEquals(MCW.siteName({ platform: "amlegal" }), "American Legal");
+});

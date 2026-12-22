@@ -1,11 +1,12 @@
 // Serves the fixture pages over HTTPS for the hostnames Chrome maps to this machine (see run.sh).
-// E2E_PAGES points at another folder with the same two pages (the store screenshots use store/demo/); a
+// E2E_PAGES points at another folder with the same pages (the store screenshots use store/demo/); a
 // stylesheet next to them is served too.
 const tmp = Deno.env.get("E2E_TMP")!;
 const dir = Deno.env.get("E2E_PAGES") || new URL("./fixtures", import.meta.url).pathname;
 const pages: Record<string, string> = {
   "library.municode.com": `${dir}/municode.html`,
   "ecode360.com": `${dir}/ecode360.html`,
+  "codelibrary.amlegal.com": `${dir}/amlegal.html`,
 };
 Deno.serve({
   port: 8443,

@@ -10,10 +10,11 @@
 //   skip                          selectors to leave out of text and saved markup
 //
 // Checked against the live sites on 2026-11-24 (Austin, TX on Municode; East Greenbush, NY on eCode360).
+// American Legal: NOT YET CHECKED against a saved page (see its adapter below).
 (function (root) {
   "use strict";
   const MCW = (root.MCW = root.MCW || {});
-  const { clean, parseSectionLabel } = MCW;
+  const { clean, parseSectionLabel, amlegalPlace } = MCW;
 
   const first = (sels, scope = document) => {
     for (const s of sels) {
@@ -124,7 +125,71 @@
     tableAnchor: (table) => table,
   };
 
-  const ADAPTERS = [municode, ecode360];
+
+  // ---- American Legal Publishing (codelibrary.amlegal.com) --------------------------------
+  // Opt-in: runs only after the person allows the site from the popup (optional host permission).
+  // Addresses are /codes/<client>/<version>/<code>/<nodeId>, e.g.
+  // /codes/albuquerque/latest/albuquerque_nm/0-0-0-109097 for § 1-1-1. One node per address, with
+  // Previous Doc and Next Doc links. Headings read "§ 1-1-1 TITLE OF CODE."; the breadcrumb reads
+  // NM > Albuquerque > Albuquerque Code of Ordinances > § 1-1-1; the version picker reads "2026 S-96 (current)".
+  // TODO(dabloonery): the selectors marked "unverified" are guesses until they're checked against a saved
+  // page. Everything taken from the address is checked.
+  const AMLEGAL_PATH = /^\/codes\/([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/?#]+))?/;
+  const amlegal = {
+    id: "amlegal",
+    name: "American Legal",
+    skip: [".mcw-host", ".annotation", ".annotations", "#google_translate_element", ".goog-te-gadget"], // unverified
+    matches: (loc) => loc.hostname === "codelibrary.amlegal.com" && AMLEGAL_PATH.test(loc.pathname),
+    context() {
+      const [, , version, code] = location.pathname.match(AMLEGAL_PATH) || [];
+      const crumbs = [...document.querySelectorAll('nav[aria-label*="breadcrumb" i] li, .breadcrumb li, .breadcrumbs a')] // unverified
+        .map((el) => clean(el.textContent)).filter(Boolean);
+      return {
+        jurisdiction: amlegalPlace(crumbs, code),
+        codeTitle: crumbs.length >= 3 ? crumbs[2] : "Code of Ordinances",
+        version: amlegalVersion(version),
+      };
+    },
+    sections() {
+      const [, client, , code, pageNode] = location.pathname.match(AMLEGAL_PATH) || [];
+      const out = [];
+      const seen = new Set();
+      // unverified: section blocks and their headings
+      for (const heading of document.querySelectorAll("h1, h2, h3, h4, h5, h6, .Section-heading, .section-heading")) {
+        const label = clean(heading.textContent);
+        if (!/^§+\s*\S/.test(label) || heading.closest(".mcw-host, nav, header")) continue;
+        const root = heading.closest('[id^="rid-"], [id*="0-0-0-"], .Section, section, article') || heading.parentElement;
+        if (!root || seen.has(root)) continue;
+        seen.add(root);
+        const { number, heading: title } = parseSectionLabel(label);
+        const nodeId = (root.id.match(/0-0-0-\d+/) || [])[0] || pageNode || "";
+        const url = new URL(location.origin);
+        url.pathname = `/codes/${client}/latest/${code}/${nodeId}`;
+        out.push({
+          key: `amlegal:${client}:${code}:${nodeId || number}`,
+          number, heading: title, url: url.href,
+          headingEl: heading, contentEl: root,
+          barParent: heading.parentElement,
+          root,
+        });
+      }
+      return out;
+    },
+    tableAnchor: (table) => table.closest(".table-wrapper, .table-responsive") || table, // unverified
+  };
+
+  // The supplement the page shows, like "2026 S-96", with "(current)" dropped. A version in the address
+  // other than "latest" is used when the picker can't be read.
+  function amlegalVersion(fromPath = "") {
+    for (const el of document.querySelectorAll("button, option:checked, span, div")) {
+      if (el.children.length > 2) continue;
+      const m = clean(el.textContent).match(/^(\d{4}\s+S-\d+)(?:\s*\(current\))?$/i);
+      if (m) return m[1];
+    }
+    return fromPath && fromPath !== "latest" ? decodeURIComponent(fromPath) : "";
+  }
+
+  const ADAPTERS = [municode, ecode360, amlegal];
   MCW.adapterFor = (loc = location) => ADAPTERS.find((a) => a.matches(loc)) || null;
   MCW.ADAPTERS = ADAPTERS;
 })(globalThis);

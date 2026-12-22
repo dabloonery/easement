@@ -350,6 +350,41 @@ const H = `
   }
 }
 
+// ---- American Legal (opt-in) ------------------------------------------------------------------
+// Easement must stay off on American Legal until the person allows it, then start on tabs already open.
+{
+  const AMLEGAL = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097";
+  const p = await openPage(AMLEGAL);
+  await p.until(`return document.readyState === "complete"`);
+  await wait(1500);
+  check("American Legal: off until the person turns it on", await p.evaluate(`return !document.querySelector('.mcw-host')`));
+  const targets = (await c.send("Target.getTargets")).targetInfos;
+  const sw = targets.find((t: any) => t.type === "service_worker" && t.url.includes(extId));
+  const swSession = (await c.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+  const inSw = async (expr: string) => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `(async () => { ${expr} })()` }, swSession)).result.value;
+  const before = await inSw(`return JSON.stringify({ allowed: await chrome.permissions.contains({ origins: ["https://codelibrary.amlegal.com/*"] }), scripts: (await chrome.scripting.getRegisteredContentScripts()).length })`);
+  check("American Legal: not allowed and no scripts registered at install", before === JSON.stringify({ allowed: false, scripts: 0 }), before);
+  // Allowing the site takes a click in Chrome's own prompt, which a test can't make. So a second copy of the
+  // extension is loaded with the site already allowed: it must register its scripts and run there, with
+  // nothing in its manifest's content_scripts for American Legal.
+  const copy = await Deno.makeTempDir();
+  for (const name of ["manifest.json", "background.js", "lib", "content", "popup", "styles", "fonts", "icons"]) {
+    await new Deno.Command("cp", { args: ["-r", `${ext}/${name}`, copy] }).output();
+  }
+  const m = JSON.parse(await Deno.readTextFile(`${copy}/manifest.json`));
+  m.host_permissions.push(...m.optional_host_permissions);
+  await Deno.writeTextFile(`${copy}/manifest.json`, JSON.stringify(m));
+  const allowedId = (await c.send("Extensions.loadUnpacked", { path: copy })).id;
+  await wait(1500);
+  const sw2 = (await c.send("Target.getTargets")).targetInfos.find((t: any) => t.type === "service_worker" && t.url.includes(allowedId));
+  const sw2Session = (await c.send("Target.attachToTarget", { targetId: sw2.targetId, flatten: true })).sessionId;
+  const ids = (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.scripting.getRegisteredContentScripts().then((s) => s.map((x) => x.id).join())` }, sw2Session)).result.value;
+  check("American Legal: once allowed, its scripts are registered", ids === "site-amlegal", ids);
+  const q = await openPage(AMLEGAL);
+  check("American Legal: once allowed, Pin and Cite appear", await q.until(`return document.querySelectorAll('.mcw-host').length > 0`, 8000));
+  await c.send("Extensions.uninstall", { id: allowedId }).catch(() => {});
+}
+
 c.close();
 const failed = results.filter((r) => r.startsWith("FAIL")).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed`);

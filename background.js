@@ -13,6 +13,11 @@ const DEFAULT_SETTINGS = {
 const drawerKey = (tabId) => `drawer:${tabId}`;
 const STORAGE_VERSION = 1;
 const HOSTS = ["https://library.municode.com/*", "https://ecode360.com/*", "https://*.ecode360.com/*"];
+// Sites Easement runs on only after the person turns them on from the popup (optional host permissions),
+// so adding a site never makes Chrome switch Easement off for everyone until they accept a new permission.
+// Once a site is allowed, its content scripts are registered here and run like the built-in ones.
+const OPTIONAL_SITES = [{ id: "amlegal", origins: ["https://codelibrary.amlegal.com/*"] }];
+const CONTENT_JS = chrome.runtime.getManifest().content_scripts[0].js;
 
 async function getAll() {
   const got = await chrome.storage.local.get(["pins", "settings"]);
@@ -85,22 +90,49 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
-chrome.runtime.onInstalled.addListener(async () => {
-  try {
-    const { storageVersion } = await chrome.storage.local.get("storageVersion");
-    if (storageVersion !== STORAGE_VERSION) await chrome.storage.local.set({ storageVersion: STORAGE_VERSION });
-  } catch (err) {
-    console.warn("[Easement] Could not record the storage version:", err);
-  }
+function buildMenu(patterns) {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "mcw-cite-selection",
       title: "Copy with citation",
       contexts: ["selection"],
-      documentUrlPatterns: HOSTS,
+      documentUrlPatterns: patterns,
     });
   });
+}
+
+// Registers the content scripts for each optional site the person has allowed and drops them for one
+// they've taken back (chrome://extensions > Details > Site access). With inject, tabs already open on a
+// newly allowed site get Easement right away, without a reload.
+async function syncOptionalSites({ inject = false } = {}) {
+  const registered = new Set((await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id));
+  const allowed = [];
+  for (const site of OPTIONAL_SITES) {
+    const id = `site-${site.id}`;
+    if (await chrome.permissions.contains({ origins: site.origins })) {
+      allowed.push(...site.origins);
+      if (registered.has(id)) continue;
+      await chrome.scripting.registerContentScripts([{ id, matches: site.origins, js: CONTENT_JS, runAt: "document_idle" }]);
+      if (!inject) continue;
+      for (const tab of await chrome.tabs.query({ url: site.origins })) {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: CONTENT_JS }).catch(() => {});
+      }
+    } else if (registered.has(id)) {
+      await chrome.scripting.unregisterContentScripts({ ids: [id] });
+    }
+  }
+  buildMenu([...HOSTS, ...allowed]);
+}
+const sync = (opts) => syncOptionalSites(opts).catch(() => buildMenu(HOSTS));
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const { storageVersion } = await chrome.storage.local.get("storageVersion");
+  if (storageVersion !== STORAGE_VERSION) await chrome.storage.local.set({ storageVersion: STORAGE_VERSION });
+  await sync();
 });
+chrome.runtime.onStartup.addListener(() => sync());
+chrome.permissions.onAdded.addListener(() => sync({ inject: true }));
+chrome.permissions.onRemoved.addListener(() => sync());
 
 const tell = (tabId, type) => chrome.tabs.sendMessage(tabId, { type }).catch(() => {});
 

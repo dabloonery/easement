@@ -5,6 +5,8 @@ const MCW = globalThis.MCW;
 const $ = (s) => document.querySelector(s);
 const send = (type, payload) => chrome.runtime.sendMessage({ type, payload }).then((r) => (r?.ok ? r.data : Promise.reject(new Error(r?.error))));
 const RECENT = 5;
+// Sites that need the person's OK first, by the name the popup shows.
+const OPTIONAL_ORIGINS = { "American Legal": ["https://codelibrary.amlegal.com/*"] };
 
 $("#mark").innerHTML = MCW.markSvg(18);
 $("#open-settings").innerHTML = MCW.ICONS.gear;
@@ -143,12 +145,40 @@ $("#open-settings").addEventListener("click", (e) => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let host = "";
   try { host = new URL(tab?.url || "").hostname; } catch { /* no URL for this tab */ }
-  const site = host === "library.municode.com" ? "Municode" : /(^|\.)ecode360\.com$/.test(host) ? "eCode360" : "";
+  const site = host === "library.municode.com" ? "Municode"
+    : /(^|\.)ecode360\.com$/.test(host) ? "eCode360"
+    : host === "codelibrary.amlegal.com" ? "American Legal" : "";
   if (!site) { $("#off-site").hidden = false; return; }
   $("#reload").addEventListener("click", async () => { await chrome.tabs.reload(tab.id); window.close(); });
-  // Is Easement running on this tab? Tabs opened before it was installed need one reload.
-  let running = true;
-  try { await chrome.tabs.sendMessage(tab.id, { type: "ping" }); } catch { running = false; }
+  // American Legal is opt-in: Easement may read it only after the person allows it here. The popup can
+  // see this tab's address before that because opening the popup grants activeTab.
+  const optional = OPTIONAL_ORIGINS[site];
+  if (optional && !(await chrome.permissions.contains({ origins: optional }))) {
+    $("#opt-in").hidden = false;
+    $("#turn-on").addEventListener("click", async () => {
+      let ok = false;
+      try { ok = await chrome.permissions.request({ origins: optional }); } catch { /* treated as no */ }
+      if (!ok) {
+        $("#opt-in-note").textContent = "Easement stays off on American Legal. You can turn it on here any time.";
+        return;
+      }
+      // The service worker registers the scripts and starts Easement on this tab when the permission lands.
+      $("#opt-in").hidden = true;
+      await showRunning(tab, site, 10);
+    });
+    return;
+  }
+  await showRunning(tab, site, 1);
+})().catch((err) => console.warn("[Easement] Popup could not load:", err));
+
+// Is Easement running on this tab? Tabs opened before it was installed need one reload. Right after a
+// site is turned on, Easement is still starting there, so it asks a few times.
+async function showRunning(tab, site, tries) {
+  let running = false;
+  for (let i = 0; i < tries && !running; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 300));
+    try { await chrome.tabs.sendMessage(tab.id, { type: "ping" }); running = true; } catch { /* not yet */ }
+  }
   if (!running) {
     $("#needs-reload").hidden = false;
     return;
@@ -168,4 +198,4 @@ $("#open-settings").addEventListener("click", (e) => {
       $("#needs-reload").hidden = false;
     }
   });
-})().catch((err) => console.warn("[Easement] Popup could not load:", err));
+}
