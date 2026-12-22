@@ -262,7 +262,7 @@
   // readout so people can check the title rows were handled before they paste.
   function tableTools(doc, { read, filename, announce, withSize = true }) {
     const main = btn(doc, { icon: "table", label: "Copy table", cls: "mcw-mini mcw-split-main", title: "Copy the cells, so the columns line up when you paste into a spreadsheet",
-      onclick: async () => { if (await copyText(MCW.tableToTSV(read()))) { flash(main, "Copied"); announce?.("Table copied. Paste it into a spreadsheet."); } else copyFailed(main, announce); } });
+      onclick: async () => { const t = read(); if (await copyRich(MCW.tableToHtml(t), MCW.tableToTSV(t))) { flash(main, "Copied"); announce?.("Table copied. Paste it into a spreadsheet."); } else copyFailed(main, announce); } });
     const arrow = btn(doc, { icon: "caret", cls: "mcw-mini mcw-split-arrow", aria: "More ways to copy this table" });
     arrow.setAttribute("aria-haspopup", "menu");
     arrow.setAttribute("aria-expanded", "false");

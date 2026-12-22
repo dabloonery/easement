@@ -98,6 +98,13 @@ const H = `
     return clip();`);
   const lines = tsv.split("\n");
   check("Municode: use table copies for Excel without the title rows", lines[0] === "\tLA\tRR\tSF-1\tSF-2" && lines[1].startsWith("RESIDENTIAL USES\t") && lines.length === 6, JSON.stringify(lines.slice(0, 2)));
+  // Read the clipboard's HTML as another program gets it: Chrome may drop markup it doesn't know.
+  const kept = await p.evaluate(`${H}
+    const t = { caption: [], headers: ["Use", "R-1"], rows: [["Side yard", "10-15"], ["Lot", "43,560"]] };
+    await MCW.copyRich(MCW.tableToHtml(t), MCW.tableToTSV(t));
+    const [item] = await navigator.clipboard.read();
+    return await (await item.getType('text/html')).text();`);
+  check("Copy table: values like 10-15 are marked as text on the clipboard, numbers aren't", /mso-number-format:[^>]*>10-15</.test(kept) && /<td>43,560</.test(kept), kept);
   const size = await p.evaluate(`const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS')); return sr(host).querySelector('.mcw-size').textContent;`);
   check("Municode: table shows its size as copied", size === "5 columns · 5 rows", size);
   check("Municode: use table rows keep column count", lines.every((l: string) => l.split("\t").length === lines[0].split("\t").length), "ragged rows");
