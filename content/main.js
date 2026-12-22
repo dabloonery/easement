@@ -28,15 +28,16 @@
   const pinnedIds = () => new Set(state.pins.map((p) => p.id));
   let pinnedSet = pinnedIds();
 
-  // Copies a citation and returns { ok, text }. Choosing a style in the receipt saves it too.
+  // Copies a citation and returns { ok, text, note }; note(style) says what a style leaves out. Choosing a style in the receipt saves it too.
   async function cite(section, quote, style = state.settings.citationStyle, pinpoint = "") {
     const ctx = adapter.context();
-    const text = MCW.formatCitation({ ...ctx, ...section }, style, { quote, pinpoint, includeLink: state.settings.includeLink });
-    return { ok: await MCW.copyText(text), text };
+    const cited = { ...ctx, ...section };
+    const text = MCW.formatCitation(cited, style, { quote, pinpoint, includeLink: state.settings.includeLink });
+    return { ok: await MCW.copyText(text), text, note: (st) => MCW.citationNote(cited, st) };
   }
   async function citePin(pin, style = state.settings.citationStyle) {
     const text = MCW.formatCitation(pin, style, { includeLink: state.settings.includeLink });
-    return { ok: await MCW.copyText(text), text };
+    return { ok: await MCW.copyText(text), text, note: (st) => MCW.citationNote(pin, st) };
   }
   function saveStyle(style) {
     if (style === state.settings.citationStyle) return;
@@ -289,7 +290,7 @@
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       cite(section, quote, undefined, pinpoint).then((r) => {
         drawer.announce(r.ok ? "Quote and citation copied." : MCW.COPY_FAILED, r.ok ? {} : failed);
-        if (r.ok) MCW.showReceipt({ rect, title: "Copied quote and citation", text: r.text, style: state.settings.citationStyle,
+        if (r.ok) MCW.showReceipt({ rect, title: "Copied quote and citation", text: r.text, style: state.settings.citationStyle, note: r.note,
           onStyle: async (style) => { const again = await cite(section, quote, style, pinpoint); if (!again.ok) return null; saveStyle(style); return again.text; } });
       });
     }

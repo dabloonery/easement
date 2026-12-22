@@ -2,7 +2,7 @@
 // in store/demo/ (shaped like Municode and eCode360 pages). scripts/store-art.sh runs this through tests/e2e/run.sh
 // and then frames each capture under its headline with store/art.html. Not a test: it stops at the first problem.
 // deno-lint-ignore-file no-explicit-any
-import { connect } from "../tests/e2e/cdp.ts";
+import { connect, extensionPage } from "../tests/e2e/cdp.ts";
 
 const PORT = 9223;
 const W = 1400, H = 860;
@@ -19,16 +19,14 @@ async function openPage(url: string, width = W, height = H) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   await c.send("Page.enable", {}, sessionId);
+  const own = url.startsWith("chrome-extension:"); // the popup has no content script; its own world is the extension's
+  const ext = await extensionPage(c, sessionId, extId);
+  const evaluate = own ? ext.page : ext.evaluate;
   await c.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false }, sessionId);
   await c.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] }, sessionId);
   if (url.startsWith("https:")) await c.send("Browser.grantPermissions", { origin: new URL(url).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await c.send("Page.navigate", { url }, sessionId);
   await c.send("Page.bringToFront", {}, sessionId);
-  const evaluate = async (expr: string) => {
-    const r = await c.send("Runtime.evaluate", { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId);
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-  };
   const until = async (expr: string, ms = 15000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -47,9 +45,9 @@ async function openPage(url: string, width = W, height = H) {
 }
 
 const H_ = `
-  const drawer = () => document.querySelector('.mcw-drawer-host')?.shadowRoot;
+  const drawer = () => sr(document.querySelector('.mcw-drawer-host'));
   const barFor = (num) => [...document.querySelectorAll('.mcw-bar-host')].find((b) => (b.closest('.chunk, .contentTitle')?.textContent || '').replace(/\\u00a0/g, ' ').includes(num));
-  const click = (root, label) => { const b = [...root.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith(label) || x.getAttribute('aria-label') === label); if (!b) throw new Error('no button ' + label); b.click(); return b; };
+  const click = async (root, label) => { const b = [...root.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith(label) || x.getAttribute('aria-label') === label); if (!b) throw new Error('no button ' + label); await press(b); return b; };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 `;
 
@@ -64,10 +62,10 @@ const H_ = `
 // Pins: three sections from Harbor Point, then one from Elm Ridge.
 const m = await openPage(MUNICODE);
 await m.until(`${H_} return !!barFor('§ 17.20.040') && !!drawer()?.querySelector('.mcw-tab')`);
-for (const n of ["§ 17.20.020", "§ 17.20.030", "§ 17.20.040"]) await m.evaluate(`${H_} click(barFor('${n}').shadowRoot, 'Pin'); await sleep(300);`);
+for (const n of ["§ 17.20.020", "§ 17.20.030", "§ 17.20.040"]) await m.evaluate(`${H_} await click(sr(barFor('${n}')), 'Pin'); await sleep(300);`);
 const e = await openPage(ECODE);
 await e.until(`${H_} return !!barFor('§ 210-14')`);
-await e.evaluate(`${H_} click(barFor('§ 210-14').shadowRoot, 'Pin'); await sleep(300);`);
+await e.evaluate(`${H_} await click(sr(barFor('§ 210-14')), 'Pin'); await sleep(300);`);
 await e.until(`${H_} return drawer().querySelector('.mcw-tab-count').textContent === '4'`);
 
 // 3. Copy table: the press, and what landed on the clipboard (store/art.html draws it as a spreadsheet).
@@ -77,7 +75,7 @@ await m.evaluate(`window.scrollTo(0, 0);`);
 const tsv = await m.evaluate(`
   const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S17.20.030DEST'));
   host.scrollIntoView({ block: 'center' });
-  [...host.shadowRoot.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Copy table')).click();
+  await press([...sr(host).querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Copy table')));
   await new Promise((r) => setTimeout(r, 400));
   return navigator.clipboard.readText();`);
 await Deno.writeTextFile(`${OUT}/excel.tsv`, tsv);
@@ -90,27 +88,27 @@ await m.evaluate(`${H_}
   const para = chunk.querySelectorAll('.content1')[1];
   const r = document.createRange(); r.selectNodeContents(para);
   getSelection().removeAllRanges(); getSelection().addRange(r);
-  click(barFor('§ 17.20.040').shadowRoot, 'Cite'); await sleep(400);`);
-await m.until(`const r = document.querySelector('.mcw-receipt-host')?.shadowRoot?.querySelector('.mcw-receipt'); return r && !r.hidden;`);
+  await click(sr(barFor('§ 17.20.040')), 'Cite'); await sleep(400);`);
+await m.until(`const r = sr(document.querySelector('.mcw-receipt-host'))?.querySelector('.mcw-receipt'); return r && !r.hidden;`);
 await m.shot("raw-cite");
 await m.evaluate(`getSelection().removeAllRanges(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300));`);
 
 // 1. The drawer: two places, the development standards opened.
-await m.evaluate(`${H_} window.scrollTo(0, 0); drawer().querySelector('.mcw-tab').click(); await sleep(500);
+await m.evaluate(`${H_} window.scrollTo(0, 0); await press(drawer().querySelector('.mcw-tab')); await sleep(500);
   const row = [...drawer().querySelectorAll('.mcw-row')].find((r) => r.textContent.includes('17.20.030'));
-  row.querySelector('[data-ctl=toggle]').click(); await sleep(400);`);
+  await press(row.querySelector('[data-ctl=toggle]')); await sleep(400);`);
 await m.until(`${H_} return drawer().querySelectorAll('.mcw-group').length === 2`);
 await m.shot("raw-pins");
 
 // 4. Compare the two cities' accessory dwelling unit rules, differences marked.
 await m.evaluate(`${H_}
-  const open = [...drawer().querySelectorAll('.mcw-row [data-ctl=toggle][aria-expanded=true]')]; open.forEach((t) => t.click());
-  click(drawer(), 'Compare'); await sleep(150);
+  const open = [...drawer().querySelectorAll('.mcw-row [data-ctl=toggle][aria-expanded=true]')]; for (const t of open) await press(t);
+  await click(drawer(), 'Compare'); await sleep(150);
   const boxes = [...drawer().querySelectorAll('.mcw-row')].filter((r) => /17\\.20\\.040|210-14/.test(r.textContent)).map((r) => r.querySelector('[data-ctl=pick]'));
-  boxes.forEach((b) => b.click()); await sleep(150);
-  drawer().querySelector('.mcw-pickbar .db-btn--primary').click(); await sleep(300);
+  for (const b of boxes) await press(b); await sleep(150);
+  await press(drawer().querySelector('.mcw-pickbar .db-btn--primary')); await sleep(300);
   const dlg = drawer().querySelector('dialog[open]');
-  const box = dlg.querySelector('.mcw-compare-bar input'); if (!box.checked) box.click(); await sleep(400);
+  const box = dlg.querySelector('.mcw-compare-bar input'); if (!box.checked) await press(box); await sleep(400);
   document.activeElement?.blur?.(); drawer().activeElement?.blur?.();`);
 await m.shot("raw-compare");
 
