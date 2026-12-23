@@ -117,7 +117,7 @@ const H = `
     await MCW.copyRich(MCW.tableToHtml(t), MCW.tableToTSV(t));
     const [item] = await navigator.clipboard.read();
     return await (await item.getType('text/html')).text();`);
-  check("Copy table: values like 10-15 are marked as text on the clipboard, numbers aren't", /mso-number-format:[^>]*>10-15</.test(kept) && /<td>43,560</.test(kept), kept);
+  check("Copy table: values like 10-15 are marked as text on the clipboard, numbers aren't", /mso-number-format:[^>]*>10-15</.test(kept) && /data-sheets-value="\{&quot;1&quot;:2,&quot;2&quot;:&quot;10-15&quot;\}"[^>]*>10-15</.test(kept) && (kept.match(/data-sheets-value/g) || []).length === 1 && /<td>43,560</.test(kept), kept);
   const size = await p.evaluate(`const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS')); return sr(host).querySelector('.mcw-size').textContent;`);
   check("Municode: table shows its size as copied", size === "5 columns · 5 rows", size);
   check("Municode: use table rows keep column count", lines.every((l: string) => l.split("\t").length === lines[0].split("\t").length), "ragged rows");

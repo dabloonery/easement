@@ -120,8 +120,16 @@ Deno.test("cells a spreadsheet would turn into something else are found; plain n
 
 Deno.test("the copied table marks risky cells as text and leaves numbers as numbers", () => {
   const html = MCW.tableToHtml({ caption: ["Title"], headers: ["Use", "R-1"], rows: [["Side <yard>", "10-15"], ["Lot", "43,560"]] });
-  assertEquals(html, '<table><tr><th>Use</th><th>R-1</th></tr><tr><td>Side &lt;yard&gt;</td><td style="mso-number-format:\'\\@\'">10-15</td></tr><tr><td>Lot</td><td>43,560</td></tr></table>');
+  assertEquals(html, '<table><tr><th>Use</th><th>R-1</th></tr><tr><td>Side &lt;yard&gt;</td><td style="mso-number-format:\'\\@\'" data-sheets-value="{&quot;1&quot;:2,&quot;2&quot;:&quot;10-15&quot;}">10-15</td></tr><tr><td>Lot</td><td>43,560</td></tr></table>');
   assert(!MCW.tableToHtml({ caption: [], headers: ["", ""], rows: [["a", "b"]] }).includes("<th>"));
+});
+
+Deno.test("text marked for Google Sheets survives quotes and markup in the cell", () => {
+  const html = MCW.tableToHtml({ caption: [], headers: [], rows: [['=IF(A1<2,"a&b")']] });
+  const attr = /data-sheets-value="([^"]*)"/.exec(html)[1];
+  assert(!/[<>]/.test(attr));
+  const value = attr.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assertEquals(JSON.parse(value), { 1: 2, 2: '=IF(A1<2,"a&b")' });
 });
 
 Deno.test("tab-separated cells that would run as formulas are defused too", () => {
