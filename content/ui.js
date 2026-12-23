@@ -339,7 +339,8 @@
   // ---- The drawer ------------------------------------------------------------------------
   // api = { state, drawerOpen, setDrawerOpen(open), setSettings(patch), unpin(id), restore(pin),
   //         clearPins(), cite(pin) -> {ok, text}, recite(pin, style) -> text|null, copyPinText(pin),
-  //         copyAll(), exportPins(), openShortcuts(), reload() }
+  //         copyAll(), copyCitations(), exportPins(), backupPins(), restorePins(),
+  //         openShortcuts(), reload() }
   async function createDrawer(api) {
     injectFonts();
     const { host, shadow } = await shadowHost("div", "mcw-drawer-host", api.state.settings.theme);
@@ -429,9 +430,14 @@
       const ok = await api.copyAll();
       flash(copyAllBtn, ok ? "Copied" : "Couldn't copy", !ok);
     } }, el(doc, "span", { html: ICONS.copy }), el(doc, "span", { class: "lbl", text: "Copy all" }));
+    const copyCitesBtn = el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", title: "Copy every pin's citation, one per line, in section order", onclick: async () => {
+      const ok = await api.copyCitations();
+      flash(copyCitesBtn, ok ? "Copied" : "Couldn't copy", !ok);
+    } }, el(doc, "span", { html: ICONS.cite }), el(doc, "span", { class: "lbl", text: "Copy citations" }));
     const footer = el(doc, "footer", { class: "mcw-foot" },
       el(doc, "span", { class: "db-meta", text: "Saved in this browser" }),
       el(doc, "span", { class: "mcw-foot-actions" },
+        copyCitesBtn,
         copyAllBtn,
         el(doc, "button", { type: "button", class: "db-btn db-btn--ghost db-btn--icon", "aria-label": "Download all as Markdown (.md)", title: "Download all as Markdown (.md)", html: ICONS.export, onclick: () => api.exportPins() })));
 
@@ -473,7 +479,10 @@
         pinCount: () => api.state.pins.length,
         save: (patch) => api.setSettings(patch),
         copyAll: () => api.copyAll(),
+        copyCitations: () => api.copyCitations(),
         exportPins: () => api.exportPins(),
+        backupPins: () => api.backupPins(),
+        restorePins: () => api.restorePins(),
         clearPins: () => api.clearPins(),
         openShortcuts: () => api.openShortcuts(),
         showAbout: () => {
