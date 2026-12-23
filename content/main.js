@@ -71,7 +71,7 @@
       number: section.number,
       heading: section.heading,
       url: section.url,
-      text: MCW.readableText(section.contentEl, adapter.skip),
+      text: MCW.readableText(section.contentEl, adapter.skip, { notePictures: true }),
       html,
     };
   }
@@ -260,10 +260,7 @@
         for (const table of section.contentEl.querySelectorAll("table")) {
           if (table.parentElement?.closest("table")) continue; // layout tables inside tables
           if (adapter.skip.some((sel) => table.closest(sel))) continue; // e.g. American Legal's header copy
-          if (table.rows.length < 2) continue;
-          // One-column "tables" are lists; there's nothing to line up in a spreadsheet.
-          const cols = Math.max(...[...table.rows].map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));
-          if (cols < 2) continue;
+          if (!MCW.isGrid(table)) continue;
           const anchor = adapter.tableAnchor(table);
           const prev = anchor.previousElementSibling;
           if (prev && prev.classList.contains("mcw-table-host")) continue;

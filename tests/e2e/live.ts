@@ -380,6 +380,24 @@ const H = `
   check("Drawer: without Undo the removal sticks after 8 seconds", await p.until(`${H} return drawer().querySelectorAll('.mcw-row--undo').length === 0 && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 12000));
   await p.shot("drawer-rows");
 
+  // One-column "tables" (eCode360 boxes captions and pictures this way) are text, in the saved copy too.
+  await p.evaluate(`${H} await click(sr(barFor('§ 57-3')), 'Pin');`);
+  await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 3`, 4000);
+  const boxed = await p.evaluate(`${H}
+    const rowEl = [...drawer().querySelectorAll('.mcw-row')].find((r) => r.textContent.includes('57-3'));
+    await press(rowEl.querySelector('[data-ctl=toggle]'));
+    await new Promise((r) => setTimeout(r, 200));
+    const { pins } = await chrome.storage.local.get('pins');
+    const { text, html } = pins.find((x) => x.number.includes('57-3'));
+    const said = (t) => t.split('[Picture not saved]').length - 1;
+    const pictures = [said(text), said(html), said(rowEl.textContent), MCW.findInText(MCW.readableText(document.getElementById('38968864_content')), 'picture').count].join();
+    return { bars: rowEl.querySelectorAll('.mcw-body .mcw-bar--table').length, prose: text.includes('One-column list\\n\\nSecond item'), pictures, grids: (text.match(/^\\| ---/gm) || []).length, text };`);
+  check("Pins: a one-column table is saved as plain text", boxed.prose && boxed.grids === 1, JSON.stringify(boxed));
+  check("Pins: a picture leaves a note where it was, an icon doesn't, and Find on the page ignores it", boxed.pictures === "1,1,1,0", JSON.stringify(boxed));
+  check("Drawer: only real tables get Copy table, as on the page", boxed.bars === 1, JSON.stringify(boxed));
+  await p.evaluate(`${H} await click(sr(barFor('§ 57-3')), 'Pinned');`);
+  await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 4000);
+
   const cites = await p.evaluate(`${H} await click(drawer().querySelector('.mcw-foot'), 'Copy citations'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
   const saved = async () => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.storage.local.get("pins").then((g) => g.pins)` }, swSession)).result.value;
   const before = await saved();
