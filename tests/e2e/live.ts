@@ -33,11 +33,11 @@ async function pickFile(sessionId: string, path: string, press: () => Promise<un
   await c.send("DOM.setFileInputFiles", { files: [path], backendNodeId: (await opened).backendNodeId }, sessionId);
 }
 
-async function openPage(url: string) {
+async function openPage(url: string, id = extId) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   await c.send("Page.enable", {}, sessionId);
-  const { evaluate, page } = await extensionPage(c, sessionId, extId);
+  const { evaluate, page } = await extensionPage(c, sessionId, id);
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
   await c.send("Browser.grantPermissions", { origin: new URL(url).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await c.send("Page.navigate", { url }, sessionId);
@@ -450,6 +450,71 @@ const H = `
     const inTab = await c.send("Page.captureScreenshot", { format: "png" }, tabSession);
     await Deno.writeFile(`${SHOTS}/popup-backup.png`, Uint8Array.from(atob(inTab.data), (ch) => ch.charCodeAt(0)));
   }
+}
+
+// ---- American Legal (opt-in) ------------------------------------------------------------------
+// Easement must stay off on American Legal until the person allows it, then start on tabs already open.
+{
+  const AMLEGAL = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097";
+  const p = await openPage(AMLEGAL);
+  // Easement isn't running here, so these checks run in the page's own world.
+  for (let i = 0; i < 40 && (await p.page(`return document.readyState`).catch(() => "")) !== "complete"; i++) await wait(250);
+  await wait(1500);
+  check("American Legal: off until the person turns it on", await p.page(`return !document.querySelector('.mcw-host')`));
+  const targets = (await c.send("Target.getTargets")).targetInfos;
+  const sw = targets.find((t: any) => t.type === "service_worker" && t.url.includes(extId));
+  const swSession = (await c.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+  const inSw = async (expr: string) => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `(async () => { ${expr} })()` }, swSession)).result.value;
+  const before = await inSw(`return JSON.stringify({ allowed: await chrome.permissions.contains({ origins: ["https://codelibrary.amlegal.com/*"] }), scripts: (await chrome.scripting.getRegisteredContentScripts()).length })`);
+  check("American Legal: not allowed and no scripts registered at install", before === JSON.stringify({ allowed: false, scripts: 0 }), before);
+  // Allowing the site takes a click in Chrome's own prompt, which a test can't make. So a second copy of the
+  // extension is loaded with the site already allowed: it must register its scripts and run there, with
+  // nothing in its manifest's content_scripts for American Legal.
+  const copy = await Deno.makeTempDir();
+  for (const name of ["manifest.json", "background.js", "lib", "content", "popup", "styles", "fonts", "icons"]) {
+    await new Deno.Command("cp", { args: ["-r", `${ext}/${name}`, copy] }).output();
+  }
+  const m = JSON.parse(await Deno.readTextFile(`${copy}/manifest.json`));
+  m.host_permissions.push(...m.optional_host_permissions);
+  await Deno.writeTextFile(`${copy}/manifest.json`, JSON.stringify(m));
+  const allowedId = (await c.send("Extensions.loadUnpacked", { path: copy })).id;
+  await wait(1500);
+  const sw2 = (await c.send("Target.getTargets")).targetInfos.find((t: any) => t.type === "service_worker" && t.url.includes(allowedId));
+  const sw2Session = (await c.send("Target.attachToTarget", { targetId: sw2.targetId, flatten: true })).sessionId;
+  const ids = (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.scripting.getRegisteredContentScripts().then((s) => s.map((x) => x.id).join())` }, sw2Session)).result.value;
+  check("American Legal: once allowed, its scripts are registered", ids === "site-amlegal", ids);
+  const q = await openPage(AMLEGAL, allowedId);
+  check("American Legal: once allowed, Pin and Cite appear on each section, not the chapter",
+    await q.until(`return document.querySelectorAll('.mcw-bar-host').length === 3`, 8000),
+    String(await q.page(`return document.querySelectorAll('.mcw-bar-host').length`)));
+  const AL = `const alBar = (num) => [...document.querySelectorAll('.mcw-bar-host')].find((b) => b.closest('.jsx-parser').textContent.replace(/\\s+/g, ' ').includes(num));`;
+  const alCite = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-1 ')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: citation names the city, code, section and link",
+    alCite === "Albuquerque, NM Albuquerque Code of Ordinances § 1-1-1, TITLE OF CODE. https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097", alCite);
+  await q.key("Escape", "Escape", 27);
+  const alPin = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-18 ')), 'Pin'); await new Promise((r) => setTimeout(r, 600));
+    const got = await chrome.storage.local.get('pins');
+    const pin = (got.pins || []).find((p) => p.number === '§ 1-1-18');
+    return pin ? JSON.stringify({ version: pin.version, platform: pin.platform, history: pin.text.includes('(Ord. 40-1975'), extras: /Share|Download|Bookmark|Annotations/.test(pin.text) || pin.text.includes("§ 1-1-18") }) : 'no pin';`);
+  check("American Legal: a pin keeps the text and history note, without the page's menus or heading",
+    alPin === JSON.stringify({ version: "2026 S-96", platform: "amlegal", history: true, extras: false }), alPin);
+
+  await q.shot("amlegal");
+
+  const IDO = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuqido/0-0-0-17752";
+  const r = await openPage(IDO, allowedId);
+  check("American Legal: one Copy table button per table (the header copy is skipped)",
+    await r.until(`return document.querySelectorAll('.mcw-table-host').length === 1`, 8000),
+    String(await r.page(`return document.querySelectorAll('.mcw-table-host').length`)));
+  await r.shot("amlegal-ido");
+  const idoTsv = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-table-host')), 'Copy table'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  const idoLines = idoTsv.split("\n");
+  check("American Legal: IDO table copies with its header row and even columns",
+    idoLines[0].startsWith("Previous Zone or Overlay\t") && idoLines.every((l: string) => l.split("\t").length === idoLines[0].split("\t").length), JSON.stringify(idoLines.slice(0, 3)));
+  const idoCite = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-bar-host')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: the IDO's short heading number cites in full",
+    idoCite.startsWith("Albuquerque, NM Integrated Development Code § 14-16-3-2, OVERLAY ZONE SUMMARY TABLE."), idoCite);
+  await c.send("Extensions.uninstall", { id: allowedId }).catch(() => {});
 }
 
 c.close();

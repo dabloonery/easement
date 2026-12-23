@@ -22,8 +22,8 @@ pages on Municode and eCode360:
 
 Your pins stay in your browser, and Easement doesn't send anything anywhere.
 
-Status: 1.0.0, [on the Chrome Web Store](https://chromewebstore.google.com/detail/easement-pin-and-cite-mun/onmdmhdneegillpldngkhhjponoodnjf). Source: https://github.com/dabloonery/easement. Supported: Municode (library.municode.com) and
-eCode360. American Legal Publishing is next.
+Status: 1.0.0, [on the Chrome Web Store](https://chromewebstore.google.com/detail/easement-pin-and-cite-mun/onmdmhdneegillpldngkhhjponoodnjf). Source: https://github.com/dabloonery/easement. Supported: Municode (library.municode.com),
+eCode360 and, once you turn it on from the toolbar button, American Legal Publishing (codelibrary.amlegal.com).
 
 ## Try it
 

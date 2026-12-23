@@ -10,10 +10,11 @@
 //   skip                          selectors to leave out of text and saved markup
 //
 // Checked against the live sites on 2026-11-24 (Austin, TX on Municode; East Greenbush, NY on eCode360).
+// American Legal checked against saved pages on 2026-12-23 (Albuquerque, NM: Code of Ordinances and IDO).
 (function (root) {
   "use strict";
   const MCW = (root.MCW = root.MCW || {});
-  const { clean, parseSectionLabel } = MCW;
+  const { clean, parseSectionLabel, amlegalPlace } = MCW;
 
   const first = (sels, scope = document) => {
     for (const s of sels) {
@@ -124,7 +125,73 @@
     tableAnchor: (table) => table,
   };
 
-  const ADAPTERS = [municode, ecode360];
+
+  // ---- American Legal Publishing (codelibrary.amlegal.com) --------------------------------
+  // Opt-in: runs only after the person allows the site from the popup (optional host permission).
+  // Addresses are /codes/<client>/<version>/<code>/<nodeId>, e.g.
+  // /codes/albuquerque/latest/albuquerque_nm/0-0-0-109097. React app. The page draws a run of documents
+  // (chapter, article, sections), each in <div id="section-N"><div class="jsx-parser"><div>. In a section's
+  // block, the heading is <div id="rid-<nodeId>" class="Section toc-destination rbox"><h5><a name="JD_1-1-1">
+  // followed by its text as sibling <div class="rbox Normal-Level"> blocks. The anchor name carries the full
+  // section number even where the heading prints a short one (the IDO's "3-2" is § 14-16-3-2). Tables come
+  // twice: a header copy (.xsl-table--header) and the full table (.xsl-table--body).
+  const AMLEGAL_PATH = /^\/codes\/([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/?#]+))?/;
+  const amlegal = {
+    id: "amlegal",
+    name: "American Legal",
+    skip: [".mcw-host", ".rbox.Section", ".code-options", ".annotation-drawer", ".xsl-table--header"],
+    matches: (loc) => loc.hostname === "codelibrary.amlegal.com" && AMLEGAL_PATH.test(loc.pathname),
+    context() {
+      const [, , version, code] = location.pathname.match(AMLEGAL_PATH) || [];
+      // Breadcrumb: NM > Albuquerque > Albuquerque Code of Ordinances > § 1-1-1 TITLE OF CODE.
+      const crumbs = [...document.querySelectorAll(".codenav__breadcrumbs .breadcrumb-item")].map((el) => clean(el.textContent));
+      return {
+        jurisdiction: amlegalPlace(crumbs, code),
+        codeTitle: (crumbs.length >= 4 && crumbs[2]) || "Code of Ordinances",
+        version: amlegalVersion(version),
+      };
+    },
+    sections() {
+      const [, client, , code] = location.pathname.match(AMLEGAL_PATH) || [];
+      const out = [];
+      for (const box of document.querySelectorAll('.rbox.Section[id^="rid-"]')) {
+        const headingEl = box.querySelector("h1, h2, h3, h4, h5, h6");
+        const contentEl = box.parentElement;
+        if (!headingEl || !contentEl || contentEl === document.body) continue;
+        const nodeId = box.id.slice(4);
+        const label = clean(headingEl.textContent);
+        const anchor = clean(headingEl.querySelector('a[name^="JD_"]')?.getAttribute("name")?.slice(3));
+        let { number, heading } = parseSectionLabel(label);
+        if (anchor && /\d/.test(anchor)) {
+          number = `§ ${anchor}`;
+          // Drop the number as printed ("§ 1-1-1", "3-2") from the heading.
+          heading = label.replace(/^§*\s*[\d][\w.\-]*\s*/, "").replace(/\.$/, "");
+        }
+        if (!number && !heading) continue;
+        out.push({
+          key: `amlegal:${client}:${code}:${nodeId}`,
+          number, heading,
+          url: `${location.origin}/codes/${client}/latest/${code}/${nodeId}`,
+          headingEl, contentEl,
+          barParent: headingEl,
+          root: contentEl,
+        });
+      }
+      return out;
+    },
+    tableAnchor: (table) => table.closest(".xsl-table--scroll") || table,
+  };
+
+  // The supplement the page shows, like "2026 S-96", with "(current)" dropped. A version in the address
+  // other than "latest" is used when the picker can't be read.
+  function amlegalVersion(fromPath = "") {
+    const picker = document.querySelector('.codenav__versions button[aria-label="Select version"]');
+    const shown = clean(picker?.getAttribute("title") || picker?.textContent).replace(/\s*\(current\)$/i, "");
+    if (shown) return shown;
+    return fromPath && fromPath !== "latest" ? decodeURIComponent(fromPath) : "";
+  }
+
+  const ADAPTERS = [municode, ecode360, amlegal];
   MCW.adapterFor = (loc = location) => ADAPTERS.find((a) => a.matches(loc)) || null;
   MCW.ADAPTERS = ADAPTERS;
 })(globalThis);
