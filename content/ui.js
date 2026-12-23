@@ -669,7 +669,7 @@
         const text = el(doc, "div", { class: "mcw-body" });
         if (pin.html) text.append(MCW.safeFragment(pin.html, doc));
         else for (const para of String(pin.text || "").split(/\n{2,}/)) text.append(el(doc, "p", { text: para }));
-        for (const t of text.querySelectorAll("table")) if (!t.parentElement.closest("table")) t.before(miniTableBar(t, pin));
+        for (const t of text.querySelectorAll("table")) if (!t.parentElement.closest("table") && MCW.isGrid(t)) t.before(miniTableBar(t, pin));
         const citeB = btn(doc, { icon: "cite", label: "Cite", ctl: "cite", cls: "mcw-mini" });
         citeB.addEventListener("click", () => citePin(pin, citeB));
         const textB = btn(doc, { icon: "copy", label: "Copy text", ctl: "text", onclick: async () => { if (await api.copyPinText(pin)) flash(textB, "Copied"); else copyFailed(textB, announce); } });

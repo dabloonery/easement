@@ -49,6 +49,13 @@
     return t;
   }
 
+  // One-column "tables" are lists, or the boxes eCode360 puts around pictures and captions: text, not
+  // something to line up in a spreadsheet.
+  function tableColumns(table) {
+    return Math.max(0, ...[...table.rows].map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));
+  }
+  const isGrid = (table) => table.rows.length >= 2 && tableColumns(table) >= 2;
+
   // ---- Readable text, one paragraph per block ------------------------------------
   const BLOCK = /^(P|DIV|LI|H[1-6]|TABLE|TR|UL|OL|BLOCKQUOTE|SECTION|ARTICLE|PRE|DL|DT|DD)$/;
   // "(A)", "1.", "(iv)" on their own: Municode puts the marker and the text in separate blocks.
@@ -63,7 +70,7 @@
       if (n.nodeType !== 1 || isHidden(n)) return;
       if (/^(SCRIPT|STYLE|BUTTON|SVG|INPUT|SELECT|TEXTAREA|NOSCRIPT)$/i.test(n.tagName)) return;
       if (skip.some((s) => n.matches?.(s))) return;
-      if (n.tagName === "TABLE") {
+      if (n.tagName === "TABLE" && tableColumns(n) >= 2) {
         flush();
         const t = readTable(n);
         paras.push(MCW.tableToMarkdown(t));
@@ -174,5 +181,5 @@
     return MCW.pinpoint(markersBefore(range.startContainer, range.startOffset), markersBefore(...end));
   }
 
-  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment, readBackupFile, chooseBackupFile, subsectionPinpoint });
+  Object.assign(MCW, { cellText, readTableCells, readTable, isGrid, readableText, safeHtml, safeFragment, readBackupFile, chooseBackupFile, subsectionPinpoint });
 })(globalThis);
