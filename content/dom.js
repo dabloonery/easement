@@ -49,12 +49,27 @@
     return t;
   }
 
+  // One-column "tables" are lists, or the boxes eCode360 puts around pictures and captions: text, not
+  // something to line up in a spreadsheet.
+  function tableColumns(table) {
+    return Math.max(0, ...[...table.rows].map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));
+  }
+  const isGrid = (table) => table.rows.length >= 2 && tableColumns(table) >= 2;
+
+  // Pins don't keep pictures, so each one leaves a note where it was. Icons don't count.
+  const PICTURE_NOTE = " [Picture not saved] ";
+  function isPicture(n) {
+    if (n.tagName.toUpperCase() !== "IMG" || n.getAttribute("role") === "presentation") return false;
+    return !(n.complete && n.naturalWidth && Math.max(n.width, n.height) <= 24);
+  }
+
   // ---- Readable text, one paragraph per block ------------------------------------
   const BLOCK = /^(P|DIV|LI|H[1-6]|TABLE|TR|UL|OL|BLOCKQUOTE|SECTION|ARTICLE|PRE|DL|DT|DD)$/;
   // "(A)", "1.", "(iv)" on their own: Municode puts the marker and the text in separate blocks.
   const MARKER = /^\(?[A-Za-z0-9]{1,5}[.)]$/;
 
-  function readableText(rootEl, skip = []) {
+  // notePictures is for pins; Find on the page searches only the page's own words.
+  function readableText(rootEl, skip = [], { notePictures = false } = {}) {
     const paras = [];
     let buf = "";
     const flush = () => { const t = clean(buf); if (t) paras.push(t); buf = ""; };
@@ -63,7 +78,8 @@
       if (n.nodeType !== 1 || isHidden(n)) return;
       if (/^(SCRIPT|STYLE|BUTTON|SVG|INPUT|SELECT|TEXTAREA|NOSCRIPT)$/i.test(n.tagName)) return;
       if (skip.some((s) => n.matches?.(s))) return;
-      if (n.tagName === "TABLE") {
+      if (notePictures && isPicture(n)) { buf += PICTURE_NOTE; return; }
+      if (n.tagName === "TABLE" && tableColumns(n) >= 2) {
         flush();
         const t = readTable(n);
         paras.push(MCW.tableToMarkdown(t));
@@ -95,12 +111,14 @@
   const DROP = new Set(["SCRIPT", "STYLE", "BUTTON", "SVG", "INPUT", "SELECT", "TEXTAREA", "NOSCRIPT", "IFRAME",
     "OBJECT", "EMBED", "IMG", "VIDEO", "AUDIO", "CANVAS", "FORM", "TEMPLATE", "LINK", "META"]);
 
-  function sanitizeInto(src, dest, doc, skip = []) {
+  function sanitizeInto(src, dest, doc, skip = [], notePictures = false) {
     for (const n of src.childNodes) {
       if (n.nodeType === 3) { dest.append(doc.createTextNode(n.nodeValue)); continue; }
       if (n.nodeType !== 1) continue;
       const tag = n.tagName.toUpperCase();
-      if (DROP.has(tag) || isHidden(n) || skip.some((s) => n.matches?.(s))) continue;
+      if (isHidden(n) || skip.some((s) => n.matches?.(s))) continue;
+      if (notePictures && isPicture(n)) { dest.append(doc.createTextNode(PICTURE_NOTE)); continue; }
+      if (DROP.has(tag)) continue;
       let out = null;
       if (KEEP.has(tag)) out = doc.createElement(tag.toLowerCase());
       else if (AS_PARA.has(tag)) out = doc.createElement(hasBlockChild(n) ? "div" : "p");
@@ -110,7 +128,7 @@
         if (cs > 1) out.setAttribute("colspan", String(cs));
         if (rs > 1) out.setAttribute("rowspan", String(rs));
       }
-      sanitizeInto(n, out || dest, doc, skip);
+      sanitizeInto(n, out || dest, doc, skip, notePictures);
       if (out) dest.append(out);
     }
   }
@@ -123,7 +141,7 @@
   function safeHtml(src, skip = []) {
     const doc = document.implementation.createHTMLDocument("");
     const box = doc.createElement("div");
-    sanitizeInto(src, box, doc, skip);
+    sanitizeInto(src, box, doc, skip, true);
     return box.innerHTML.replace(/\s{2,}/g, " ").trim();
   }
 
@@ -174,5 +192,5 @@
     return MCW.pinpoint(markersBefore(range.startContainer, range.startOffset), markersBefore(...end));
   }
 
-  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment, readBackupFile, chooseBackupFile, subsectionPinpoint });
+  Object.assign(MCW, { cellText, readTableCells, readTable, isGrid, readableText, safeHtml, safeFragment, readBackupFile, chooseBackupFile, subsectionPinpoint });
 })(globalThis);

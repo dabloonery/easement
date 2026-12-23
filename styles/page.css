@@ -276,6 +276,9 @@
 .mcw-body p, .mcw-col-body p { margin: 0 0 0.6em; }
 .mcw-body table, .mcw-col-body table { border-collapse: collapse; font-family: var(--font-sans); font-size: var(--text-xs); margin: var(--space-2) 0; display: block; overflow-x: auto; max-width: 100%; }
 .mcw-body th, .mcw-body td, .mcw-col-body th, .mcw-col-body td { border: 1px solid var(--rule); padding: 3px 6px; vertical-align: top; text-align: left; }
+/* Never break inside a number or a district code; the table scrolls instead. */
+.mcw-body th, .mcw-body td, .mcw-col-body th, .mcw-col-body td { overflow-wrap: normal; }
+.mcw-short { white-space: nowrap; }
 .mcw-body th, .mcw-col-body th { background: var(--sunken); font-weight: 600; }
 .mcw-body sup, .mcw-col-body sup { font-size: 0.75em; color: var(--ink-soft); }
 .mcw-pre { white-space: pre-wrap; }
@@ -304,7 +307,7 @@ dialog section > .db-btn { justify-self: start; }
 .mcw-col + .mcw-col { border-left: 1px solid var(--rule); }
 .mcw-col header p { margin: 0; }
 .mcw-col header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); }
-.mcw-col header .mcw-heading { flex-basis: 100%; }
+.mcw-col header .mcw-heading, .mcw-col header .mcw-version { flex-basis: 100%; }
 .mcw-side { font: 500 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .mcw-col .mcw-num { font: 500 var(--text-sm) var(--font-mono); }
 .mcw-col .mcw-heading { font-family: var(--font-serif); font-weight: 600; }
