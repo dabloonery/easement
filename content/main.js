@@ -39,10 +39,16 @@
     const text = MCW.formatCitation(pin, style, { includeLink: state.settings.includeLink });
     return { ok: await MCW.copyText(text), text, note: (st) => MCW.citationNote(pin, st) };
   }
+  // While a change made here is being saved, an older save coming back from storage must not undo it.
+  let savingSettings = 0;
+  function saveSettings(patch) {
+    savingSettings++;
+    return send("settings", patch).catch(() => {}).finally(() => { savingSettings--; });
+  }
   function saveStyle(style) {
     if (style === state.settings.citationStyle) return;
     state.settings.citationStyle = style;
-    send("settings", { citationStyle: style }).catch(() => {});
+    saveSettings({ citationStyle: style });
   }
   const cleanPins = () => state.pins.map((p) => ({ ...p, html: p.html ? MCW.cleanHtml(p.html) : "" }));
 
@@ -144,7 +150,7 @@
     find,
     drawerOpen: !!state.drawerOpen,
     setDrawerOpen: (open) => send("drawer", { open }).catch(() => {}),
-    setSettings: (patch) => { Object.assign(state.settings, patch); drawer?.render(); return send("settings", patch).catch(() => {}); },
+    setSettings: (patch) => { Object.assign(state.settings, patch); drawer?.render(); return saveSettings(patch); },
     unpin: (id) => send("unpin", { id }).then(() => true, (e) => { drawer.announce(e.message, failure(e)); return false; }),
     restore: (pin) => send("pin", { ...pin, restore: true }).then(() => true, (e) => { drawer.announce(e.message, failure(e)); return false; }),
     clearPins: () => send("clearPins").catch((e) => drawer.announce(e.message, failure(e))),
@@ -296,7 +302,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.pins) { state.pins = changes.pins.newValue || []; pinnedSet = pinnedIds(); refreshBars(); }
-    if (changes.settings) Object.assign(state.settings, changes.settings.newValue || {});
+    if (changes.settings && !savingSettings) Object.assign(state.settings, changes.settings.newValue || {});
     if (changes.pins || changes.settings) drawer.render();
   });
 
