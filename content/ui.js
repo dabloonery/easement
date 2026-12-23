@@ -225,16 +225,34 @@
   MCW.showReceipt = showReceipt;
 
   // ---- Inline controls on the page ----------------------------------------------------
-  // ctx = { isPinned(key), togglePin(section), cite(section) -> {ok, text, quote}, recite(section, quote, style, pinpoint) -> text|null, style() }
+  // ctx = { isPinned(key), savedPin(key), restore(pin) -> done?, togglePin(section), cite(section) -> {ok, text, quote}, recite(section, quote, style, pinpoint) -> text|null, style() }
   async function sectionBar(section, ctx) {
     const { host, shadow } = await shadowHost("span", "mcw-bar-host", "light");
     const doc = document;
     // One joined chip: a Pin toggle and Cite. Pinned shows state (outline and filled ribbon),
     // it doesn't shout with a filled button.
     const pinBtn = btn(doc, { icon: "ribbon", label: "Pin", cls: "mcw-chip-btn", onclick: async () => {
+      const saved = ctx.savedPin(section.key);
       const pinned = await ctx.togglePin(section);
-      if (pinned == null) flash(pinBtn, "Couldn't pin", true);
+      if (pinned == null) flash(pinBtn, saved ? "Couldn't unpin" : "Couldn't pin", true);
+      else if (!pinned && saved) offerUndo(saved);
     } });
+    // Unpinning drops the saved copy, which may be older than what the page says now, so Undo sits right
+    // here for 8 seconds, and longer while the pointer or focus is on it.
+    let removed = null;
+    let undoTimer = null;
+    const undoBtn = btn(doc, { label: "Undo", cls: "mcw-chip-btn", aria: `Undo: put ${section.number || section.heading} back in your pins`, onclick: async () => {
+      if (!removed) return;
+      if (await ctx.restore(removed)) { endUndo(); pinBtn.focus({ preventScroll: true }); } else flash(undoBtn, "Couldn't undo", true);
+    } });
+    undoBtn.hidden = true;
+    function endUndo() { clearTimeout(undoTimer); removed = null; undoBtn.hidden = true; }
+    function offerUndo(pin) {
+      removed = pin;
+      undoBtn.hidden = false;
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => (undoBtn.matches(":hover, :focus") ? offerUndo(pin) : endUndo()), 8000);
+    }
     const citeBtn = btn(doc, { icon: "cite", label: "Cite", cls: "mcw-chip-btn", title: "Copy a citation for this section (includes any text you've selected in it)",
       onclick: async () => {
         const r = await ctx.cite(section);
@@ -243,10 +261,11 @@
         showReceipt({ anchor: citeBtn, after: host, title: r.quote ? "Copied quote and citation" : "Copied citation", text: r.text, style: ctx.style(), note: r.note,
           onStyle: (style) => ctx.recite(section, r.quote, style, r.pinpoint) });
       } });
-    const chip = el(doc, "span", { class: "mcw-chip", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, citeBtn);
+    const chip = el(doc, "span", { class: "mcw-chip", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, undoBtn, citeBtn);
     shadow.append(chip);
     host.mcwUpdate = () => {
       const on = ctx.isPinned(section.key);
+      if (on) endUndo();
       chip.classList.toggle("is-pinned", on);
       pinBtn.setAttribute("aria-pressed", String(on));
       pinBtn.querySelector(".ico").innerHTML = on ? ICONS.ribbonFilled : ICONS.ribbon;
@@ -616,6 +635,14 @@
       openCompare(pins[0], pins[1], doCompare);
     }
 
+    // A pin's saved markup, ready to show. Short table cells (43,560 or C-1) are kept on one line: a
+    // number split in two can be misread. The table scrolls sideways when it doesn't fit.
+    function savedMarkup(pin) {
+      const frag = MCW.safeFragment(pin.html || "", doc);
+      for (const cell of frag.querySelectorAll("th, td")) if (MCW.clean(cell.textContent).length <= 12) cell.classList.add("mcw-short");
+      return frag;
+    }
+
     // ---- Rows ----
     const openIds = new Set();
     const undos = new Map(); // pin id -> { pin, timer, hold }
@@ -665,9 +692,8 @@
       const body = el(doc, "div", { class: "mcw-row-body", id, hidden: !expanded });
       const fill = () => {
         if (body.childNodes.length) return;
-        const meta = [pin.version && `Version ${pin.version}`, pin.pinnedAt && `pinned ${new Date(pin.pinnedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · ");
         const text = el(doc, "div", { class: "mcw-body" });
-        if (pin.html) text.append(MCW.safeFragment(pin.html, doc));
+        if (pin.html) text.append(savedMarkup(pin));
         else for (const para of String(pin.text || "").split(/\n{2,}/)) text.append(el(doc, "p", { text: para }));
         for (const t of text.querySelectorAll("table")) if (!t.parentElement.closest("table") && MCW.isGrid(t)) t.before(miniTableBar(t, pin));
         const citeB = btn(doc, { icon: "cite", label: "Cite", ctl: "cite", cls: "mcw-mini" });
@@ -692,7 +718,7 @@
           else { undos.delete(pin.id); pendingFocus = null; render(); }
         } });
         body.append(
-          meta && el(doc, "p", { class: "db-meta", text: meta }),
+          el(doc, "p", { class: "db-meta", text: MCW.versionNote(pin) }),
           text,
           el(doc, "div", { class: "mcw-row-actions" }, citeB, textB, openA, cmpB, removeB));
       };
@@ -735,7 +761,14 @@
       const pinB = btn(doc, { icon: h.pinned ? "ribbonFilled" : "ribbon", label: h.pinned ? "Pinned" : "Pin", ctl: "pin",
         aria: h.pinned ? `Remove ${name} from your pins` : `Pin ${name}`, onclick: async () => {
           pendingFocus = { id: `hit:${h.key}`, ctl: "pin" };
-          if ((await api.find.pin(h.key)) == null) { pendingFocus = null; flash(pinB, "Couldn't pin", true); }
+          // Unpinning here leaves the same Undo row under "In your pins" as Remove does.
+          const saved = api.state.pins.find((p) => p.id === h.key);
+          const u = saved && { pin: saved, timer: null, hold: 0 };
+          if (u) undos.set(saved.id, u);
+          if ((await api.find.pin(h.key)) != null) { if (u) startUndo(u); return; }
+          if (u) undos.delete(saved.id);
+          pendingFocus = null;
+          flash(pinB, u ? "Couldn't unpin" : "Couldn't pin", true);
         } });
       pinB.setAttribute("aria-pressed", String(h.pinned));
       const citeB = btn(doc, { icon: "cite", label: "Cite", ctl: "cite", aria: `Copy a citation for ${name}`, onclick: async () => {
@@ -795,7 +828,7 @@
         if (hit.count) { found.set(p.id, hit); return true; }
         return MCW.findInText(`${p.jurisdiction} ${p.number} ${p.heading} ${p.codeTitle}`, q).count > 0;
       };
-      const shown = [...pins.filter(match), ...[...undos.values()].map((u) => ({ ...u.pin, _undo: true }))];
+      const shown = [...pins.filter(match), ...[...undos.values()].filter((u) => match(u.pin)).map((u) => ({ ...u.pin, _undo: true }))];
       const hits = re ? api.find.search(q) : [];
       api.find.highlight(re ? q : "");
       const active = shadow.activeElement;
@@ -853,9 +886,8 @@
 
     // ---- Compare ----
     function tablesOf(pin) {
-      const frag = MCW.safeFragment(pin.html || "", doc);
       const box = el(doc, "div", {});
-      box.append(frag);
+      box.append(savedMarkup(pin));
       return [...box.querySelectorAll("table")].filter((t) => !t.parentElement.closest("table"));
     }
     function openCompare(first, second, opener) {
@@ -872,7 +904,8 @@
           el(doc, "span", { class: "mcw-side", text: side }),
           el(doc, "span", { class: "mcw-num", text: pin.number }),
           el(doc, "span", { class: "db-meta", text: pin.jurisdiction }),
-          el(doc, "p", { class: "mcw-heading", text: MCW.displayHeading(pin.heading) })),
+          el(doc, "p", { class: "mcw-heading", text: MCW.displayHeading(pin.heading) }),
+          el(doc, "p", { class: "db-meta mcw-version", text: MCW.versionNote(pin) })),
         body);
       const draw = () => {
         const colA = el(doc, "div", { class: "mcw-col-body" });
@@ -881,7 +914,7 @@
         note.textContent = "";
         if (!showDiff.checked) {
           for (const [pin, body] of [[a, colA], [b, colB]]) {
-            if (pin.html) body.append(MCW.safeFragment(pin.html, doc));
+            if (pin.html) body.append(savedMarkup(pin));
             else body.append(el(doc, "p", { class: "mcw-pre", text: pin.text || "" }));
           }
         } else {

@@ -113,6 +113,12 @@ Deno.test("TSV flattens tabs and newlines", () => {
   assertEquals(MCW.tableToTSV({ caption: [], headers: ["A", "B"], rows: [["1\t2", "3\n4"]] }), "A\tB\n1 2\t3 4");
 });
 
+Deno.test("a copied table starts with its title and key, one row each, as wide as the grid", () => {
+  const t = { caption: ["Table 1, uses", "P = Permitted"], headers: ["Use", "R-1"], rows: [["Retail", "P"]] };
+  assertEquals(MCW.tableToTSV(t), "Table 1, uses\t\nP = Permitted\t\nUse\tR-1\nRetail\tP");
+  assertEquals(MCW.tableToCSV(t), '"Table 1, uses",\r\nP = Permitted,\r\nUse,R-1\r\nRetail,P\r\n');
+});
+
 Deno.test("jurisdictions drop 'Town of' and find the state", () => {
   assertEquals(MCW.splitJurisdiction("Town of East Greenbush, NY"), { place: "East Greenbush", state: "NY" });
   assertEquals(MCW.splitJurisdiction("Austin, TX"), { place: "Austin", state: "TX" });
@@ -293,6 +299,31 @@ Deno.test("Find: case-insensitive phrase matches across line breaks, with snippe
   assert(r.snippets[0].before.startsWith("…") && r.snippets[0].before.endsWith("known as an "), r.snippets[0].before);
   assertEquals(MCW.findInText(text, "x").count, 0); // too short to search
   assertEquals(MCW.findInText(text, "nothing like this").count, 0);
+});
+
+Deno.test("Copy all says how current each section is, in every format", () => {
+  const at = new Date(2026, 11, 23, 12).getTime();
+  const dated = { number: "§ 1-2", heading: "Fences", jurisdiction: "Austin, TX", url: "https://ecode360.com/1", version: "OCT 14, 2026", pinnedAt: at, text: "T", html: "<p>T</p>" };
+  const note = "Code version OCT 14, 2026 · pinned Dec 23, 2026";
+  assertEquals(MCW.versionNote(dated), note);
+  assertEquals(MCW.versionNote({ ...dated, version: "" }), "Code version not shown on the page · pinned Dec 23, 2026");
+  assertEquals(MCW.versionNote({ version: "2026 S-96", pinnedAt: 0 }), "Code version 2026 S-96");
+  for (const out of [MCW.pinsToText([dated]), MCW.pinsToHtml([dated]), MCW.pinsToMarkdown([dated])]) assert(out.includes(note), out);
+});
+
+Deno.test("tables keep their rows when Copy all is pasted as plain text", () => {
+  const table = "| Use | R-1 |\n| --- | --- |\n| Retail | P |";
+  const pin = { number: "§ 1-2", heading: "Uses", url: "https://ecode360.com/1", text: `Intro\n  text.\n\n${table}` };
+  assert(MCW.pinsToText([pin]).includes(`Intro text.\n\n${table}\n`), MCW.pinsToText([pin]));
+  assert(MCW.pinsToMarkdown([pin]).includes(`\n\n${table}\n`), MCW.pinsToMarkdown([pin]));
+});
+
+Deno.test("Find: setback, set back and set-back are the same word", () => {
+  const text = "Setbacks: the unit shall be set back five feet. A set-back line. Mixed-use lots.";
+  for (const q of ["setback", "set back", "set-back"]) assertEquals(MCW.findInText(text, q).count, 3, q);
+  assertEquals(MCW.findInText(text, "mixed use").count, 1);
+  assertEquals(MCW.findInText("the rear lot", "there").count, 0);
+  assertEquals(MCW.findInText("R-1 and R 1", "R-1").count, 1); // a hyphen beside a digit stays as typed
 });
 
 Deno.test("Find: section numbers and punctuation are matched literally", () => {

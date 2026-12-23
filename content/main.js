@@ -205,11 +205,17 @@
   const bars = new Set();
   const sectionCtx = {
     isPinned: (key) => pinnedSet.has(key),
+    savedPin: (key) => state.pins.find((p) => p.id === key) || null,
+    async restore(pin) {
+      try { await send("pin", { ...pin, restore: true }); } catch (e) { drawer.announce(e.message, failure(e)); return false; }
+      drawer.announce(`Restored ${pin.number || pin.heading}.`);
+      return true;
+    },
     async togglePin(section) {
       try {
         if (pinnedSet.has(section.key)) {
           await send("unpin", { id: section.key });
-          drawer.announce(`Unpinned ${section.number || section.heading}.`);
+          drawer.announce(`Unpinned ${section.number || section.heading}. Undo is available for 8 seconds.`);
           return false;
         }
         await send("pin", buildPin(section));

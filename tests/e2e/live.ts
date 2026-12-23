@@ -110,7 +110,8 @@ const H = `
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
   const lines = tsv.split("\n");
-  check("Municode: use table copies for Excel without the title rows", lines[0] === "\tLA\tRR\tSF-1\tSF-2" && lines[1].startsWith("RESIDENTIAL USES\t") && lines.length === 6, JSON.stringify(lines.slice(0, 2)));
+  const top = lines.findIndex((l: string) => l === "\tLA\tRR\tSF-1\tSF-2");
+  check("Municode: use table copies with its title and key above the grid", top === 2 && /P = Permitted/.test(lines[1]) && lines[3].startsWith("RESIDENTIAL USES\t") && lines.length === 8, JSON.stringify(lines.slice(0, 4)));
   const size = await p.evaluate(`const host = [...document.querySelectorAll('.mcw-table-host')].find((h) => h.closest('.chunk').id.endsWith('S25-2-491PECOPRUS')); return sr(host).querySelector('.mcw-size').textContent;`);
   check("Municode: table shows its size as copied", size === "5 columns · 5 rows", size);
   check("Municode: use table rows keep column count", lines.every((l: string) => l.split("\t").length === lines[0].split("\t").length), "ragged rows");
@@ -140,6 +141,16 @@ const H = `
   await p.evaluate(`${H} await click(sr(barFor('§ 25-2-492')), 'Pin');`);
   check("Municode: pin shows in the drawer tab", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '1'`));
   check("Municode: Pin turns into a pressed Pinned toggle", await p.until(`${H} const b = sr(barFor('§ 25-2-492')).querySelector('[aria-pressed="true"]'); return !!b && b.textContent.trim() === 'Pinned'`));
+  // Unpinning on the page can be undone right there, and brings back the same saved copy.
+  const stored = `const saved = async () => JSON.stringify((await chrome.storage.local.get('pins')).pins.find((x) => x.number === '§ 25-2-492') || null);`;
+  const undone = await p.evaluate(`${H} ${stored}
+    const bar = sr(barFor('§ 25-2-492')); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const before = await saved();
+    await click(bar, 'Pinned'); await sleep(400);
+    const gone = await saved();
+    await click(bar, 'Undo'); await sleep(400);
+    return { gone, same: before === await saved(), focus: bar.activeElement?.textContent.trim(), undoHidden: [...bar.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Undo').hidden };`);
+  check("Municode: unpinning on the page offers Undo, which restores the saved copy", undone.gone === "null" && undone.same && undone.focus === "Pinned" && undone.undoHidden, JSON.stringify(undone));
   check("Municode: sections loaded later get buttons too", await p.until(`return !!barFor('§ 25-2-493')`.replace('return', `${H} return`)));
   await p.evaluate(`${H} await click(sr(barFor('§ 25-2-493')), 'Pin');`);
   await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '2'`);
@@ -154,7 +165,7 @@ const H = `
   check("Municode: group header shows jurisdiction", card.juris === "Austin, TX", JSON.stringify(card));
   check("Municode: opening a row shows its actions", card.expanded === "true" && /^Open on Municode/.test(card.open || ""), JSON.stringify(card));
   check("Municode: saved copy renders its table with buttons", card.tables >= 1 && card.bars >= 1, JSON.stringify(card));
-  check("Municode: version is picked up", /Version .*20\d\d/.test(card.version || ""), JSON.stringify(card));
+  check("Municode: version is picked up", /Code version .*20\d\d/.test(card.version || ""), JSON.stringify(card));
   await p.shot("municode-drawer");
 
   // Find: searches the sections loaded on this page and the pins, with Pin and Cite on each hit.
@@ -180,12 +191,12 @@ const H = `
   const hitCite = await p.evaluate(`${H} await press(drawer().querySelector('.mcw-hit [data-ctl=cite]')); await new Promise((r) => setTimeout(r, 300)); return await clip();`);
   check("Find: Cite on a hit copies that section's citation", hitCite.startsWith("Austin, TX Land Development Code § 25-2-491, PERMITTED"), hitCite);
   await p.evaluate(`${H} await press(drawer().querySelector('.mcw-hit [data-ctl=pin]'));`);
-  await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '2'`, 4000);
+  check("Find: unpinning a hit leaves an Undo row under your pins", await p.until(`${H} return drawer().querySelector('.mcw-tab-count').textContent === '2' && drawer().querySelectorAll('.mcw-row--undo').length === 1`, 4000));
   await typeFind("no such words anywhere");
   check("Find: says when nothing matches", await p.evaluate(`${H} return !drawer().querySelector('.mcw-nomatch').hidden && drawer().querySelectorAll('.mcw-hit').length === 0`));
   await p.evaluate(`${H} drawer().querySelector('.mcw-filter input').focus();`);
   await p.key("Escape", "Escape", 27);
-  check("Find: Escape clears it first and keeps the drawer open", await p.evaluate(`${H} return drawer().querySelector('.mcw-filter input').value === '' && drawer().querySelector('.mcw-root').classList.contains('is-open') && !CSS.highlights.get('mcw-find') && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`));
+  check("Find: Escape clears it first and keeps the drawer open", await p.evaluate(`${H} return drawer().querySelector('.mcw-filter input').value === '' && drawer().querySelector('.mcw-root').classList.contains('is-open') && !CSS.highlights.get('mcw-find') && drawer().querySelectorAll('.mcw-row[data-id]:not(.mcw-row--undo)').length === 2`));
 
   // The site's own scripts: they can see that Easement is there, but not what's in it, and can't press anything.
   const spied = await p.page(`return [...document.querySelectorAll('.mcw-host')].filter((h) => h.shadowRoot).length + ' of ' + document.querySelectorAll('.mcw-host').length;`);
@@ -218,8 +229,8 @@ const H = `
   const seen = await p.page(`return JSON.stringify(window.seen);`);
   check("Copy and Download put nothing in the page", !/pinned words|TEXTAREA|blob:/.test(seen), seen);
 
-  const safe = await p.evaluate(`${H} return [...drawer().querySelectorAll('.mcw-body *')].every((e) => [...e.attributes].every((a) => a.name === 'colspan' || a.name === 'rowspan' || e.closest('.mcw-bar--table')));`);
-  check("Municode: saved markup has no attributes besides spans", safe);
+  const safe = await p.evaluate(`${H} return [...drawer().querySelectorAll('.mcw-body *')].every((e) => [...e.attributes].every((a) => a.name === 'colspan' || a.name === 'rowspan' || (a.name === 'class' && a.value === 'mcw-short') || e.closest('.mcw-bar--table')));`);
+  check("Municode: saved markup has no attributes besides spans and our own class for short cells", safe);
 }
 
 // ---- eCode360 ----------------------------------------------------------------------------------
@@ -237,7 +248,7 @@ const H = `
     await click(sr(hosts[0]), 'Copy table');
     await new Promise((r) => setTimeout(r, 300));
     return clip();`);
-  check("eCode360: lists get no table bar; header-less tables copy as data", tbl === "\tArea\t5 acres\n\tWidth (feet)\t400\nMaximum lot coverage\t\t10%", JSON.stringify(tbl));
+  check("eCode360: lists get no table bar; header-less tables copy as data under their title", tbl === "Minimum Lot Dimensions\t\t\n\tArea\t5 acres\n\tWidth (feet)\t400\nMaximum lot coverage\t\t10%", JSON.stringify(tbl));
   const cite = await p.evaluate(`${H}
     await click(sr(barFor('§ 57-2')), 'Cite');
     await new Promise((r) => setTimeout(r, 300));
@@ -527,8 +538,8 @@ const H = `
   await r.shot("amlegal-ido");
   const idoTsv = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-table-host')), 'Copy table'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
   const idoLines = idoTsv.split("\n");
-  check("American Legal: IDO table copies with its header row and even columns",
-    idoLines[0].startsWith("Previous Zone or Overlay\t") && idoLines.every((l: string) => l.split("\t").length === idoLines[0].split("\t").length), JSON.stringify(idoLines.slice(0, 3)));
+  check("American Legal: IDO table copies with its title, header row and even columns",
+    idoLines[0].startsWith("Table 3-2-1: Summary Table of Overlay Zones\t") && idoLines[1].startsWith("Previous Zone or Overlay\t") && idoLines.every((l: string) => l.split("\t").length === idoLines[0].split("\t").length), JSON.stringify(idoLines.slice(0, 3)));
   const idoCite = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-bar-host')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
   check("American Legal: the IDO's short heading number cites in full",
     idoCite.startsWith("Albuquerque, NM Integrated Development Code § 14-16-3-2, OVERLAY ZONE SUMMARY TABLE."), idoCite);
