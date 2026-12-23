@@ -8,6 +8,10 @@ code was changed. Modeled on Tirekick's `store/SECURITY-REVIEW.md`.*
 allow-list sanitizer. `deno task pack` builds 30 files, about 269 KB, with no tests or source maps, and fails if a
 network call appears in the shipped code. Three small hardening ideas are listed at the end for a later release.
 
+*Update 2026-12-22: the shadow roots are now closed, scripted clicks and keys are ignored, and Copy and Download no
+longer put anything in the page. Before this, a code site's own scripts could read the pins in the drawer and press its
+buttons.*
+
 ## Manifest
 
 | Item | Finding |

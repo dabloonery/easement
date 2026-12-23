@@ -32,8 +32,9 @@ Standing rules:
   here, with the date it was last checked against the live site. Update the fixtures in
   `tests/e2e/fixtures/` when a site changes.
 - `content/ui.js`: the Pin and Cite chip next to headings, the citation receipt, the table split
-  button, and the drawer (pins grouped by place and code, Compare as a pick mode, Undo after removing). All inside shadow
-  roots. `styles/page.css` is their stylesheet; `tokens.css` is rewritten from `:root` to `:host`
+  button, and the drawer (pins grouped by place and code, Compare as a pick mode, Undo after removing). All inside closed
+  shadow roots that ignore scripted clicks, so the site's own scripts can't read pins or press buttons; tests reach
+  in through `extensionPage` in `tests/e2e/cdp.ts`. `styles/page.css` is their stylesheet; `tokens.css` is rewritten from `:root` to `:host`
   at load.
 - `content/main.js`: wires it together, watches for sections loaded on scroll, syncs with storage.
 - `background.js`: the only writer to `chrome.storage.local` (queued, so two tabs can't undo each

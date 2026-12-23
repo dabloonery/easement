@@ -118,7 +118,7 @@ function render() {
       const text = await copyCitation(pin);
       status.textContent = text ? "Copied" : "";
       setTimeout(() => { status.textContent = ""; }, 1600);
-      $("#recent-note").textContent = text ? `Copied: ${text}` : "Couldn't copy. Try again.";
+      $("#recent-note").textContent = text ? [`Copied: ${text}`, MCW.citationNote(pin, state.settings.citationStyle)].filter(Boolean).join(" ") : "Couldn't copy. Try again.";
     });
     return MCW.el(document, "li", {},
       MCW.el(document, "div", { class: "pop-pin" },
