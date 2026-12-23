@@ -16,6 +16,9 @@ pages on Municode and eCode360:
 - **Compare** two pins side by side, with word-level differences marked if you want them.
 - **Copy all** pins as formatted text with headings and tables intact, or download them as one
   Markdown file.
+- **Copy citations** copies just the citations, one per line in section order, for a table of authorities.
+- **Back up** your pins to one file in Settings, and restore it here or on another computer. Restoring
+  adds to your pins and never replaces one.
 
 Your pins stay in your browser, and Easement doesn't send anything anywhere.
 

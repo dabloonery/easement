@@ -60,6 +60,15 @@ const HANDLERS = {
     await chrome.storage.local.set({ pins: rest });
     return { count: rest.length };
   },
+  // Restoring a backup only adds. A pin that's already here stays as it is, even if the backup's copy differs.
+  async importPins({ pins: incoming }) {
+    if (!Array.isArray(incoming)) throw new Error("Couldn't read that backup.");
+    const { pins } = await getAll();
+    const have = new Set(pins.map((p) => p.id));
+    const fresh = incoming.filter((p) => typeof p?.id === "string" && /^https:\/\//.test(String(p.url || "")) && !have.has(p.id));
+    if (fresh.length) await chrome.storage.local.set({ pins: [...pins, ...fresh] });
+    return { added: fresh.length, already: incoming.length - fresh.length };
+  },
   async unpin({ id }) {
     const { pins } = await getAll();
     await chrome.storage.local.set({ pins: pins.filter((p) => p.id !== id) });

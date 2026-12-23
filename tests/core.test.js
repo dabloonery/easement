@@ -14,6 +14,21 @@ Deno.test("section labels split into number and heading", () => {
   assertEquals(MCW.parseSectionLabel("Definitions."), { number: "", heading: "Definitions" });
 });
 
+Deno.test("section labels that start with a bare number keep the number", () => {
+  assertEquals(MCW.parseSectionLabel("17.08.010 - Definitions."), { number: "17.08.010", heading: "Definitions" });
+  assertEquals(MCW.parseSectionLabel("21A.24.010 GENERAL PROVISIONS"), { number: "21A.24.010", heading: "GENERAL PROVISIONS" });
+  assertEquals(MCW.parseSectionLabel("30-142. Setbacks."), { number: "30-142", heading: "Setbacks" });
+  assertEquals(MCW.parseSectionLabel("9-4.203: Fences"), { number: "9-4.203", heading: "Fences" });
+  assertEquals(MCW.parseSectionLabel("8.04 Animals"), { number: "8.04", heading: "Animals" });
+  assertEquals(MCW.parseSectionLabel("101 - Short title."), { number: "101", heading: "Short title" });
+});
+
+Deno.test("headings that only happen to start with a number aren't section numbers", () => {
+  for (const h of ["100-Year floodplain", "1.5 story dwellings", "2019-2020 fee schedule", "2020 - Amendments", "24-hour uses", "3 or more units"]) {
+    assertEquals(MCW.parseSectionLabel(h), { number: "", heading: h });
+  }
+});
+
 Deno.test("Municode use table: title and key rows become the caption, group rows stay in column one", () => {
   // Shape copied from Austin, TX LDC § 25-2-491 (trimmed to 4 columns).
   const t = MCW.normalizeTable([
@@ -47,6 +62,32 @@ Deno.test("colspan and rowspan expand so columns never shift", () => {
   ]);
   assertEquals(t.headers, ["District", "Setbacks (ft) / Front", "Setbacks (ft) / Side", "Height"]);
   assertEquals(t.rows, [["R-1", "25", "10", "35"], ["R-1", "20", "5", "30"]]);
+});
+
+Deno.test("a merged body cell repeats its value under every column it covers", () => {
+  const t = MCW.normalizeTable([
+    [H("Use"), H("R-1"), H("R-2"), H("C-1")],
+    [C("Duplex"), C("P", { colspan: 2 }), C("—")],
+    [C("Signs"), C("See § 5", { colspan: 2, rowspan: 2 }), C("C")],
+    [C("Kiosks"), C("P")],
+    [C("Not allowed", { colspan: 2 }), C("P"), C("P")],
+  ]);
+  assertEquals(t.rows, [
+    ["Duplex", "P", "P", "—"],
+    ["Signs", "See § 5", "See § 5", "C"],
+    ["Kiosks", "See § 5", "See § 5", "P"],
+    ["Not allowed", "Not allowed", "P", "P"],
+  ]);
+});
+
+Deno.test("a row label merged across label columns is written once", () => {
+  const t = MCW.normalizeTable([
+    [H("Use", { colspan: 2 }), H("R-1")],
+    [C("Residential"), C("Duplex"), C("P")],
+    [C("Group living", { colspan: 2 }), C("C")],
+  ]);
+  assertEquals(t.headers, ["Use", "Use", "R-1"]);
+  assertEquals(t.rows, [["Residential", "Duplex", "P"], ["Group living", "", "C"]]);
 });
 
 Deno.test("ragged rows are padded", () => {
@@ -93,7 +134,27 @@ Deno.test("plain citation", () => {
 Deno.test("Bluebook-style citation uses T10 state abbreviations and the code's year", () => {
   assertEquals(MCW.formatCitation(austin, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-492 (2026).");
   const eg = { jurisdiction: "Town of East Greenbush, NY", codeTitle: "Code", number: "§ 57-2", heading: "Scope", url: "" };
-  assertEquals(MCW.formatCitation(eg, "bluebook", { now: new Date("2027-03-01") }), "East Greenbush, N.Y., Code § 57-2 (2027).");
+  // No version on the page: no year, rather than today's.
+  assertEquals(MCW.formatCitation(eg, "bluebook"), "East Greenbush, N.Y., Code § 57-2.");
+  assertEquals(MCW.formatCitation(eg, "bluebook", { quote: "Scope text" }), '"Scope text" East Greenbush, N.Y., Code § 57-2.');
+});
+
+Deno.test("bare section numbers are cited, also for pins saved before they were read", () => {
+  const s = { jurisdiction: "Harbor Point, CA", codeTitle: "Municipal Code", number: "17.08.010", heading: "Definitions", version: "MAY 1, 2025" };
+  const cite = "Harbor Point, Cal., Municipal Code § 17.08.010 (2025).";
+  assertEquals(MCW.formatCitation(s, "bluebook"), cite);
+  const old = { ...s, number: "", heading: "17.08.010 - Definitions" };
+  assertEquals(MCW.formatCitation(old, "bluebook"), cite);
+  assertEquals(MCW.formatCitation(old, "plain"), "Harbor Point, CA Municipal Code § 17.08.010, Definitions.");
+});
+
+Deno.test("a citation says what it had to leave out", () => {
+  assertEquals(MCW.citationNote(austin, "bluebook"), "");
+  assertEquals(MCW.citationNote({ ...austin, version: "" }, "bluebook"), "No code year found, so it's left out.");
+  assertEquals(MCW.citationNote({ ...austin, version: "" }, "plain"), "");
+  assertEquals(MCW.citationNote({ ...austin, number: "" }, "plain"), "No section number found in this heading.");
+  assertEquals(MCW.citationNote({ ...austin, number: "", version: "" }, "bluebook"), "No section number found in this heading. No code year found, so it's left out.");
+  assertEquals(MCW.citationNote({ ...austin, number: "", heading: "17.08.010 - Definitions" }, "plain"), "");
 });
 
 Deno.test("Sec. numbers become §", () => {
@@ -282,6 +343,51 @@ Deno.test("citations carry the subsection pinpoint in every style", () => {
   assertEquals(MCW.formatCitation(s, "plain", opts), '"have not more than 1,100 square feet" (Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS).');
   assertEquals(MCW.formatCitation(s, "markdown", { ...opts, includeLink: true }), "> have not more than 1,100 square feet\n>\n> [Austin, TX Land Development Code § 25-2-1463(B)(2), SECONDARY APARTMENT REGULATIONS](https://library.municode.com/x)");
   assertEquals(MCW.formatCitation(s, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-1463 (2026).");
+});
+
+const PINS = [
+  { id: "a", platform: "municode", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", version: "2026", number: "§ 25-2-1463", heading: "Secondary apartments", url: "https://library.municode.com/a", text: "A", html: "<p>A</p>", pinnedAt: 1 },
+  { id: "b", platform: "municode", jurisdiction: "Austin, TX", codeTitle: "Land Development Code", version: "2026", number: "§ 25-2-492", heading: "Site development", url: "https://library.municode.com/b", text: "B", html: "", pinnedAt: 2 },
+  { id: "c", platform: "ecode360", jurisdiction: "Albany, NY", codeTitle: "Code", version: "2025", number: "§ 375-1", heading: "Title", url: "https://ecode360.com/1", text: "C", html: "", pinnedAt: 3 },
+];
+
+Deno.test("Copy citations: one per line, by place, then in section order", () => {
+  const order = PINS.map((p) => p.id);
+  assertEquals(MCW.pinsToCitations(PINS, "bluebook", { includeLink: false }), [
+    "Albany, N.Y., Code § 375-1 (2025).",
+    "Austin, Tex., Land Development Code § 25-2-492 (2026).",
+    "Austin, Tex., Land Development Code § 25-2-1463 (2026).",
+  ].join("\n") + "\n");
+  assertEquals(PINS.map((p) => p.id), order); // the pins themselves aren't reordered
+  assert(MCW.pinsToCitations(PINS, "plain").includes("§ 375-1, Title. https://ecode360.com/1\n"));
+  assert(MCW.pinsToCitations(PINS, "markdown").startsWith("- [Albany, NY Code § 375-1, Title](https://ecode360.com/1)\n- ["));
+  assertEquals(MCW.pinsToCitations([], "plain"), "");
+  // An older pin with its number still inside the heading sorts by that number.
+  const old = { ...PINS[1], number: "", heading: "25-2-500 - Definitions" };
+  assertEquals(MCW.pinsToCitations([PINS[0], old, PINS[1]], "bluebook", { includeLink: false }).match(/25-2-\d+/g), ["25-2-492", "25-2-500", "25-2-1463"]);
+});
+
+Deno.test("a backup reads back as the same pins", () => {
+  assertEquals(MCW.parseBackup(MCW.pinsToBackup(PINS)), { pins: PINS, skipped: 0 });
+});
+
+Deno.test("a backup file is checked before anything in it is used", () => {
+  const message = (json) => { try { MCW.parseBackup(json); return ""; } catch (e) { return e.message; } };
+  for (const bad of ["", "not json", "null", "[]", '{"pins":[]}', '{"app":"easement","backupVersion":1}']) assert(message(bad).startsWith("That isn't an Easement backup."), bad);
+  assert(message('{"app":"easement","backupVersion":2,"pins":[]}').includes("newer version"));
+  const { pins, skipped } = MCW.parseBackup(JSON.stringify({ app: "easement", backupVersion: 1, pins: [
+    null, { id: "x" }, { id: "x", url: "javascript:alert(1)" }, { url: "https://ecode360.com/1" },
+    { id: "ok", url: "https://ecode360.com/2", number: 7, heading: "H", pinnedAt: "soon", surprise: "no" },
+  ] }));
+  assertEquals(skipped, 4);
+  assertEquals(pins, [{ id: "ok", platform: "", jurisdiction: "", codeTitle: "", version: "", number: "", heading: "H", url: "https://ecode360.com/2", text: "", html: "", pinnedAt: 0 }]);
+});
+
+Deno.test("restoring says what happened", () => {
+  assertEquals(MCW.restoreSummary({ added: 1, already: 0, skipped: 0 }), "Restored 1 pin.");
+  assertEquals(MCW.restoreSummary({ added: 3, already: 1, skipped: 0 }), "Restored 3 pins. 1 was already here.");
+  assertEquals(MCW.restoreSummary({ added: 0, already: 2, skipped: 1 }), "Nothing to restore. 2 were already here. 1 pin couldn't be read.");
+  assertEquals(MCW.restoreSummary({ added: 0, already: 0, skipped: 0 }), "That backup has no pins in it.");
 });
 
 Deno.test("American Legal: place from the breadcrumb, or from the code's name in the address", () => {

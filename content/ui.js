@@ -1,6 +1,6 @@
 // Everything the extension draws on a code page: the small controls next to section headings and
-// tables, the citation receipt, and the pins drawer. All of it lives in shadow roots so the site's
-// CSS can't reach in and ours can't leak out.
+// tables, the citation receipt, and the pins drawer. All of it lives in closed shadow roots, so the
+// site's CSS can't reach in, ours can't leak out, and the site's scripts can't read pins or press buttons.
 (function (root) {
   "use strict";
   const MCW = (root.MCW = root.MCW || {});
@@ -44,12 +44,21 @@
     (document.head || document.documentElement).append(style);
   }
 
+  // Only the person's own clicks and keys count. Runs first, so a made-up event never reaches a control.
+  const ACTIONS = ["click", "pointerdown", "keydown", "input", "change"];
+  function ignoreScripted(e) {
+    if (e.isTrusted) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+
   async function shadowHost(tag, className, theme) {
     injectFonts();
     const host = document.createElement(tag);
     host.className = `mcw-host ${className}`;
     host.dataset.theme = theme;
-    const shadow = host.attachShadow({ mode: "open" });
+    const shadow = host.attachShadow({ mode: "closed" });
+    for (const type of ACTIONS) shadow.addEventListener(type, ignoreScripted, true);
     shadow.adoptedStyleSheets = [await loadCss()];
     return { host, shadow };
   }
@@ -60,14 +69,19 @@
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      // Fallback for pages where the async clipboard is blocked.
-      const ta = Object.assign(document.createElement("textarea"), { value: text });
-      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
-      document.body.append(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
+      // Fallback for pages where the async clipboard is blocked: answer the copy event ourselves, so
+      // the text never sits in the page, where the site's scripts could read it.
+      let copied = false;
+      const onCopy = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        e.clipboardData.setData("text/plain", text);
+        copied = true;
+      };
+      addEventListener("copy", onCopy, true);
+      document.execCommand("copy");
+      removeEventListener("copy", onCopy, true);
+      return copied;
     }
   }
   // Formatted text for Word and Google Docs, with plain text alongside for everything else.
@@ -82,14 +96,12 @@
       return copyText(text);
     }
   }
+  // The link is never added to the page, so the site's scripts can't see the file's address.
   function download(filename, text, type) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = filename;
-    a.style.display = "none";
-    document.body.append(a);
     a.click();
-    a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   // Saved markup is sanitized again whenever it's used, here before it goes to the clipboard.
@@ -142,13 +154,15 @@
     const doc = document;
     const title = el(doc, "span", {});
     const text = el(doc, "p", { class: "mcw-receipt-text" });
+    const note = el(doc, "p", { class: "db-meta mcw-receipt-note", hidden: true });
     const styles = el(doc, "div", { class: "mcw-receipt-styles", role: "group", "aria-label": "Citation style" });
     const panel = el(doc, "div", { class: "mcw-receipt", role: "group", "aria-label": "Copied citation", hidden: true },
       el(doc, "div", { class: "mcw-receipt-head" }, el(doc, "span", { class: "db-led db-led--ok" }), title),
       text,
+      note,
       el(doc, "div", { class: "mcw-receipt-foot" }, styles, el(doc, "span", { class: "db-meta", text: "Esc to close" })));
     shadow.append(panel);
-    const r = { host, panel, title, text, styles, timer: null, hold: 0, onStyle: null };
+    const r = { host, panel, title, text, note, styles, timer: null, hold: 0, onStyle: null };
     const close = () => {
       panel.hidden = true;
       clearTimeout(r.timer);
@@ -162,14 +176,15 @@
       panel.addEventListener(off, () => { r.hold = Math.max(0, r.hold - 1); later(); });
     }
     r.onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); const inside = shadow.activeElement; close(); if (inside) r.returnTo?.focus(); } };
-    r.onDown = (e) => { if (!e.composedPath().includes(host) && !e.composedPath().includes(r.returnTo)) close(); };
+    r.onDown = (e) => { if (!e.composedPath().includes(host)) close(); };
     r.onScroll = (e) => { if (!e.composedPath().includes(host)) close(); };
     r.close = close;
     r.later = later;
     receipt = r;
     return r;
   }
-  // opts = { anchor (element), after (node to insert the receipt after, for tab order), title, text, style, onStyle(style) -> Promise<text|null> }
+  // opts = { anchor (element), after (node to insert the receipt after, for tab order), title, text, style,
+  //          note(style) -> what the citation leaves out, onStyle(style) -> Promise<text|null> }
   async function showReceipt(opts) {
     const r = await receiptHost();
     r.close();
@@ -179,12 +194,15 @@
     else document.documentElement.append(r.host);
     r.title.textContent = opts.title;
     r.text.textContent = opts.text;
+    const showNote = (style) => { r.note.textContent = opts.note?.(style) || ""; r.note.hidden = !r.note.textContent; };
+    showNote(opts.style);
     r.styles.replaceChildren(...STYLES.map(([v, label]) => {
       const b = el(document, "button", { type: "button", "aria-pressed": String(v === opts.style), text: label });
       b.addEventListener("click", async () => {
         const next = await opts.onStyle(v);
         if (next == null) { r.title.textContent = "Couldn't copy. Click the page once and try again."; return; }
         r.text.textContent = next;
+        showNote(v);
         r.title.textContent = opts.title;
         for (const x of r.styles.children) x.setAttribute("aria-pressed", String(x === b));
       });
@@ -222,7 +240,7 @@
         const r = await ctx.cite(section);
         if (!r.ok) { flash(citeBtn, "Couldn't copy", true); return; }
         flash(citeBtn, "Copied");
-        showReceipt({ anchor: citeBtn, after: host, title: r.quote ? "Copied quote and citation" : "Copied citation", text: r.text, style: ctx.style(),
+        showReceipt({ anchor: citeBtn, after: host, title: r.quote ? "Copied quote and citation" : "Copied citation", text: r.text, style: ctx.style(), note: r.note,
           onStyle: (style) => ctx.recite(section, r.quote, style, r.pinpoint) });
       } });
     const chip = el(doc, "span", { class: "mcw-chip", role: "group", "aria-label": `Easement: ${section.number || section.heading}` }, pinBtn, citeBtn);
@@ -265,17 +283,21 @@
         announce?.("Table saved as a CSV file.");
       }));
     const items = () => [...menu.querySelectorAll("[role=menuitem]")];
-    const onDown = (e) => { if (!e.composedPath().includes(wrap)) close(false); };
+    // From the document, a closed root only shows as its host; presses inside the same root (the drawer
+    // holds several tables) are checked from the root itself.
+    const onDown = (e) => { if (!e.composedPath().includes(e.currentTarget === document ? wrap.getRootNode().host : wrap)) close(false); };
+    let watched = [];
     function open() {
       menu.hidden = false;
       arrow.setAttribute("aria-expanded", "true");
       items()[0].focus();
-      document.addEventListener("pointerdown", onDown, true);
+      watched = [document, wrap.getRootNode()];
+      for (const node of watched) node.addEventListener("pointerdown", onDown, true);
     }
     function close(refocus) {
       menu.hidden = true;
       arrow.setAttribute("aria-expanded", "false");
-      document.removeEventListener("pointerdown", onDown, true);
+      for (const node of watched) node.removeEventListener("pointerdown", onDown, true);
       if (refocus) arrow.focus();
     }
     arrow.addEventListener("click", () => (menu.hidden ? open() : close(true)));
@@ -317,7 +339,8 @@
   // ---- The drawer ------------------------------------------------------------------------
   // api = { state, drawerOpen, setDrawerOpen(open), setSettings(patch), unpin(id), restore(pin),
   //         clearPins(), cite(pin) -> {ok, text}, recite(pin, style) -> text|null, copyPinText(pin),
-  //         copyAll(), exportPins(), openShortcuts(), reload() }
+  //         copyAll(), copyCitations(), exportPins(), backupPins(), restorePins(),
+  //         openShortcuts(), reload() }
   async function createDrawer(api) {
     injectFonts();
     const { host, shadow } = await shadowHost("div", "mcw-drawer-host", api.state.settings.theme);
@@ -407,9 +430,14 @@
       const ok = await api.copyAll();
       flash(copyAllBtn, ok ? "Copied" : "Couldn't copy", !ok);
     } }, el(doc, "span", { html: ICONS.copy }), el(doc, "span", { class: "lbl", text: "Copy all" }));
+    const copyCitesBtn = el(doc, "button", { type: "button", class: "db-btn db-btn--ghost", title: "Copy every pin's citation, one per line, in section order", onclick: async () => {
+      const ok = await api.copyCitations();
+      flash(copyCitesBtn, ok ? "Copied" : "Couldn't copy", !ok);
+    } }, el(doc, "span", { html: ICONS.cite }), el(doc, "span", { class: "lbl", text: "Copy citations" }));
     const footer = el(doc, "footer", { class: "mcw-foot" },
       el(doc, "span", { class: "db-meta", text: "Saved in this browser" }),
       el(doc, "span", { class: "mcw-foot-actions" },
+        copyCitesBtn,
         copyAllBtn,
         el(doc, "button", { type: "button", class: "db-btn db-btn--ghost db-btn--icon", "aria-label": "Download all as Markdown (.md)", title: "Download all as Markdown (.md)", html: ICONS.export, onclick: () => api.exportPins() })));
 
@@ -451,7 +479,10 @@
         pinCount: () => api.state.pins.length,
         save: (patch) => api.setSettings(patch),
         copyAll: () => api.copyAll(),
+        copyCitations: () => api.copyCitations(),
         exportPins: () => api.exportPins(),
+        backupPins: () => api.backupPins(),
+        restorePins: () => api.restorePins(),
         clearPins: () => api.clearPins(),
         openShortcuts: () => api.openShortcuts(),
         showAbout: () => {
@@ -711,7 +742,7 @@
         const r = await api.find.cite(h.key);
         if (!r?.ok) { copyFailed(citeB, announce); return; }
         flash(citeB, "Copied");
-        showReceipt({ anchor: citeB, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle,
+        showReceipt({ anchor: citeB, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle, note: r.note,
           onStyle: (style) => api.find.recite(h.key, style) });
       } });
       return el(doc, "li", { class: "mcw-row mcw-hit", dataset: { id: `hit:${h.key}`, key: h.key } },
@@ -741,7 +772,7 @@
       const r = await api.cite(pin);
       if (!r.ok) { copyFailed(button, announce); return; }
       flash(button, "Copied");
-      showReceipt({ anchor: button, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle,
+      showReceipt({ anchor: button, after: null, title: "Copied citation", text: r.text, style: api.state.settings.citationStyle, note: r.note,
         onStyle: (style) => api.recite(pin, style) });
     }
 
