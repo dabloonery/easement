@@ -377,9 +377,12 @@ const H = `
     await press(rowEl.querySelector('[data-ctl=toggle]'));
     await new Promise((r) => setTimeout(r, 200));
     const { pins } = await chrome.storage.local.get('pins');
-    const text = pins.find((x) => x.number.includes('57-3')).text;
-    return { bars: rowEl.querySelectorAll('.mcw-body .mcw-bar--table').length, prose: text.includes('One-column list\\n\\nSecond item'), grids: (text.match(/^\\| ---/gm) || []).length, text };`);
+    const { text, html } = pins.find((x) => x.number.includes('57-3'));
+    const said = (t) => t.split('[Picture not saved]').length - 1;
+    const pictures = [said(text), said(html), said(rowEl.textContent), MCW.findInText(MCW.readableText(document.getElementById('38968864_content')), 'picture').count].join();
+    return { bars: rowEl.querySelectorAll('.mcw-body .mcw-bar--table').length, prose: text.includes('One-column list\\n\\nSecond item'), pictures, grids: (text.match(/^\\| ---/gm) || []).length, text };`);
   check("Pins: a one-column table is saved as plain text", boxed.prose && boxed.grids === 1, JSON.stringify(boxed));
+  check("Pins: a picture leaves a note where it was, an icon doesn't, and Find on the page ignores it", boxed.pictures === "1,1,1,0", JSON.stringify(boxed));
   check("Drawer: only real tables get Copy table, as on the page", boxed.bars === 1, JSON.stringify(boxed));
   await p.evaluate(`${H} await click(sr(barFor('§ 57-3')), 'Pinned');`);
   await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 4000);

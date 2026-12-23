@@ -71,7 +71,7 @@
       number: section.number,
       heading: section.heading,
       url: section.url,
-      text: MCW.readableText(section.contentEl, adapter.skip),
+      text: MCW.readableText(section.contentEl, adapter.skip, { notePictures: true }),
       html,
     };
   }
