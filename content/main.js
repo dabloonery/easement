@@ -253,6 +253,7 @@
         }
         for (const table of section.contentEl.querySelectorAll("table")) {
           if (table.parentElement?.closest("table")) continue; // layout tables inside tables
+          if (adapter.skip.some((sel) => table.closest(sel))) continue; // e.g. American Legal's header copy
           if (!MCW.isGrid(table)) continue;
           const anchor = adapter.tableAnchor(table);
           const prev = anchor.previousElementSibling;

@@ -54,5 +54,8 @@ drops it. Whether the drawer is open is kept per tab in `chrome.storage.session`
    permalink, the jurisdiction and code name.
 2. Add an adapter in `content/adapters.js` with the date you checked it.
 3. Add the host to `manifest.json` (host permissions, content script matches, web accessible
-   resources) and to `HOSTS` in `background.js`.
+   resources) and to `HOSTS` in `background.js`. A new site after 1.0 goes in as opt-in instead, like American
+   Legal: `optional_host_permissions`, web accessible resources, `OPTIONAL_SITES` in `background.js` and
+   `OPTIONAL_ORIGINS` in `popup/popup.js`. A new required host makes Chrome switch Easement off for everyone until
+   they accept it.
 4. Add a trimmed fixture page and checks in `tests/e2e/`.

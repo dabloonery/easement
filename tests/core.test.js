@@ -389,3 +389,12 @@ Deno.test("restoring says what happened", () => {
   assertEquals(MCW.restoreSummary({ added: 0, already: 2, skipped: 1 }), "Nothing to restore. 2 were already here. 1 pin couldn't be read.");
   assertEquals(MCW.restoreSummary({ added: 0, already: 0, skipped: 0 }), "That backup has no pins in it.");
 });
+
+Deno.test("American Legal: place from the breadcrumb, or from the code's name in the address", () => {
+  assertEquals(MCW.parseSectionLabel("§ 1-1-1 TITLE OF CODE."), { number: "§ 1-1-1", heading: "TITLE OF CODE" });
+  assertEquals(MCW.amlegalPlace(["NM", "Albuquerque", "Albuquerque Code of Ordinances"], "albuquerque_nm"), "Albuquerque, NM");
+  assertEquals(MCW.amlegalPlace([], "albuquerque_nm"), "Albuquerque, NM");
+  assertEquals(MCW.amlegalPlace([], "san_marcos_tx"), "San Marcos, TX");
+  assertEquals(MCW.amlegalPlace([], "albuqido"), "");
+  assertEquals(MCW.siteName({ platform: "amlegal" }), "American Legal");
+});
