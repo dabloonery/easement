@@ -163,11 +163,11 @@
 
 /* Footer: where the pins live, and copying them all out. */
 .mcw-foot {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-top: 1px solid var(--rule); background: var(--raised);
 }
-.mcw-foot-actions { display: flex; align-items: center; gap: var(--space-1); }
-.mcw-foot .db-btn { min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); }
+.mcw-foot-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.mcw-foot .db-btn { min-height: 28px; padding: 4px 8px; gap: 5px; font-size: var(--text-xs); white-space: nowrap; }
 .mcw-foot .db-btn--icon { width: 28px; padding: 0; }
 .mcw-foot .db-btn svg { width: 14px; height: 14px; }
 

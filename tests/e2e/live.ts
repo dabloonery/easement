@@ -6,6 +6,7 @@ const PORT = 9223;
 const MUNICODE = "https://library.municode.com/tx/austin/codes/land_development_code?nodeId=TIT25LADE_CH25-2ZO_SUBCHAPTER_CUSDERE_ART2PRUSDERE_DIV1RETA_S25-2-492SIDERE";
 const ECODE = "https://ecode360.com/38968822";
 const SHOTS = Deno.env.get("SHOTS") || ".";
+const TMP = Deno.env.get("E2E_TMP")!;
 const ext = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 
 const results: string[] = [];
@@ -20,11 +21,23 @@ const c = await connect(PORT);
 let extId = "";
 extId = (await c.send("Extensions.loadUnpacked", { path: ext })).id;
 
-async function openPage(url: string) {
+// Runs `press` (which should open a file picker) and hands the picker `path`.
+async function pickFile(sessionId: string, path: string, press: () => Promise<unknown>) {
+  await c.send("Page.enable", {}, sessionId);
+  await c.send("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId);
+  const opened = new Promise<any>((res, rej) => {
+    const t = setTimeout(() => rej(new Error("no file picker opened")), 5000);
+    c.on((m) => { if (m.method === "Page.fileChooserOpened" && m.sessionId === sessionId) { clearTimeout(t); res(m.params); } });
+  });
+  await press();
+  await c.send("DOM.setFileInputFiles", { files: [path], backendNodeId: (await opened).backendNodeId }, sessionId);
+}
+
+async function openPage(url: string, id = extId) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   await c.send("Page.enable", {}, sessionId);
-  const { evaluate, page } = await extensionPage(c, sessionId, extId);
+  const { evaluate, page } = await extensionPage(c, sessionId, id);
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
   await c.send("Browser.grantPermissions", { origin: new URL(url).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await c.send("Page.navigate", { url }, sessionId);
@@ -49,7 +62,7 @@ async function openPage(url: string) {
   const type = (text: string) => c.send("Input.insertText", { text }, sessionId);
   await c.send("Page.bringToFront", {}, sessionId);
   const moveMouse = (x: number, y: number) => c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
-  return { evaluate, page, until, shot, key, type, moveMouse };
+  return { evaluate, page, until, shot, key, type, moveMouse, sessionId };
 }
 
 // Helpers for the extension's world; sr() and press() come from extensionPage in cdp.ts.
@@ -362,6 +375,38 @@ const H = `
   await p.evaluate(`${H} drawer().activeElement.blur(); return true;`);
   check("Drawer: without Undo the removal sticks after 8 seconds", await p.until(`${H} return drawer().querySelectorAll('.mcw-row--undo').length === 0 && drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 12000));
   await p.shot("drawer-rows");
+
+  const cites = await p.evaluate(`${H} await click(drawer().querySelector('.mcw-foot'), 'Copy citations'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  const saved = async () => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.storage.local.get("pins").then((g) => g.pins)` }, swSession)).result.value;
+  const before = await saved();
+  check("Copy citations: one line per pin, with the link", cites.trim().split("\n").length === before.length && before.every((pin: any) => cites.includes(pin.url)) && !cites.includes("\n\n"), JSON.stringify(cites));
+
+  // Backup: download it, clear the pins, restore the file.
+  await c.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: TMP });
+  await p.evaluate(`${H} await click(drawer(), 'Settings'); await click(drawer().querySelector('dialog[open]'), 'Download backup');`);
+  const file = `${TMP}/easement-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  let backup: any = null;
+  for (let i = 0; i < 20 && !backup; i += 1) { await wait(200); try { backup = JSON.parse(await Deno.readTextFile(file)); } catch { /* not written yet */ } }
+  check("Backup: downloads one file with every pin", JSON.stringify(backup?.pins) === JSON.stringify(before), JSON.stringify(backup).slice(0, 200));
+  // Markup in the file that Easement would never have saved must not come back in.
+  const goodHtml = backup.pins[0].html;
+  backup.pins[0].html += `<img src="x" onerror="alert(1)"><script>alert(1)</` + `script><p onclick="alert(1)">extra</p>`;
+  await Deno.writeTextFile(`${TMP}/edited.json`, JSON.stringify(backup));
+  await Deno.writeTextFile(`${TMP}/other.json`, `{"hello":1}`);
+  await p.evaluate(`${H} const d = drawer().querySelector('dialog[open]'); await click(d, 'Clear pins'); await click(d, 'Press again to clear');`);
+  await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 0`, 4000);
+  const restore = (path: string) => pickFile(p.sessionId, path, () => p.evaluate(`${H} await click(drawer().querySelector('dialog[open]'), 'Restore a backup');`));
+  const says = (text: string) => p.until(`${H} return drawer().querySelector('dialog[open]').textContent.includes(${JSON.stringify(text)})`, 4000);
+  await restore(`${TMP}/other.json`);
+  check("Backup: another file is turned down, with a reason", await says("That isn't an Easement backup.") && (await saved()).length === 0);
+  await restore(`${TMP}/edited.json`);
+  check("Backup: restoring brings the pins back", await says("Restored 2 pins.") && await p.until(`${H} return drawer().querySelectorAll('.mcw-row[data-id]').length === 2`, 4000));
+  const after = await saved();
+  check("Backup: restored markup is sanitized", after[0].html === `${goodHtml}<p>extra</p>`, after[0].html.slice(-200));
+  const rest = (pins: any[]) => JSON.stringify(pins.map((x) => Object.entries({ ...x, html: "" }).sort()));
+  check("Backup: everything else about a pin comes back the same", rest(after) === rest(before), rest(after).slice(0, 300));
+  await p.shot("settings-backup");
+  await p.evaluate(`${H} drawer().querySelector('dialog[open]').close();`);
 }
 
 // ---- Popup ------------------------------------------------------------------------------------
@@ -374,9 +419,13 @@ const H = `
     await c.send("Emulation.setDeviceMetricsOverride", { width: 340, height: 600, deviceScaleFactor: 1, mobile: false }, sessionId);
     await wait(1200);
     const r = await c.send("Runtime.evaluate", { expression: `document.querySelector('#pin-count').textContent + ' | ' + !document.querySelector('#off-site').hidden`, returnByValue: true }, sessionId);
-    check("Popup: shows the pin count and the off-site note", r.result.value === "2 pinned, saved in this browser | true", r.result.value);
+    check("Popup: shows the pin count and the off-site note", r.result.value === "2 pinned | true", r.result.value);
     const recent = (await c.send("Runtime.evaluate", { expression: `document.querySelectorAll('#recent-list li').length + ' ' + !!document.querySelector('#recent-list button[aria-label^="Copy citation for"]') + ' ' + !document.querySelector('#copy-all').hidden`, returnByValue: true }, sessionId)).result.value;
     check("Popup: lists recent pins with Cite, and Copy all", recent === "2 true true", recent);
+    const shape = (await c.send("Runtime.evaluate", { expression: `document.querySelector('#help-shape').href + ' ' + document.querySelector('.pop-help').textContent`, returnByValue: true }, sessionId)).result.value;
+    check("Popup: Help shape Easement is an email link, with the address written out", shape.startsWith("mailto:hello@dabloonery.com?") && shape.endsWith("hello@dabloonery.com"), shape);
+    const main = await c.send("Page.captureScreenshot", { format: "png" }, sessionId);
+    await Deno.writeFile(`${SHOTS}/popup-main.png`, Uint8Array.from(atob(main.data), (ch) => ch.charCodeAt(0)));
     // Settings is a view in the popup itself, so Chrome grows the popup to fit (up to 600 px).
     await c.send("Runtime.evaluate", { expression: `document.querySelector('#open-settings').focus(); document.querySelector('#open-settings').click()`, userGesture: true }, sessionId);
     await wait(300);
@@ -394,7 +443,85 @@ const H = `
     await wait(300);
     const { data } = await c.send("Page.captureScreenshot", { format: "png" }, sessionId);
     await Deno.writeFile(`${SHOTS}/popup-about.png`, Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)));
+
+    // Restore from the popup happens in a tab, at #backup, so the file picker can't close it.
+    const tab = await c.send("Target.createTarget", { url: `chrome-extension://${id}/popup/popup.html#backup` });
+    const tabSession = (await c.send("Target.attachToTarget", { targetId: tab.targetId, flatten: true })).sessionId;
+    await wait(1200);
+    const run = async (expression: string) => (await c.send("Runtime.evaluate", { expression, returnByValue: true, userGesture: true }, tabSession)).result.value;
+    check("Popup: #backup opens on the Restore button", await run(`document.activeElement.textContent`) === "Restore a backup");
+    await pickFile(tabSession, `${TMP}/edited.json`, () => run(`document.activeElement.click()`));
+    await wait(600);
+    const again = await run(`document.querySelector('#settings').textContent`);
+    check("Popup: restoring again never doubles or replaces a pin", again.includes("Nothing to restore. 2 were already here."), again.slice(-400));
+    const inTab = await c.send("Page.captureScreenshot", { format: "png" }, tabSession);
+    await Deno.writeFile(`${SHOTS}/popup-backup.png`, Uint8Array.from(atob(inTab.data), (ch) => ch.charCodeAt(0)));
   }
+}
+
+// ---- American Legal (opt-in) ------------------------------------------------------------------
+// Easement must stay off on American Legal until the person allows it, then start on tabs already open.
+{
+  const AMLEGAL = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097";
+  const p = await openPage(AMLEGAL);
+  // Easement isn't running here, so these checks run in the page's own world.
+  for (let i = 0; i < 40 && (await p.page(`return document.readyState`).catch(() => "")) !== "complete"; i++) await wait(250);
+  await wait(1500);
+  check("American Legal: off until the person turns it on", await p.page(`return !document.querySelector('.mcw-host')`));
+  const targets = (await c.send("Target.getTargets")).targetInfos;
+  const sw = targets.find((t: any) => t.type === "service_worker" && t.url.includes(extId));
+  const swSession = (await c.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+  const inSw = async (expr: string) => (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `(async () => { ${expr} })()` }, swSession)).result.value;
+  const before = await inSw(`return JSON.stringify({ allowed: await chrome.permissions.contains({ origins: ["https://codelibrary.amlegal.com/*"] }), scripts: (await chrome.scripting.getRegisteredContentScripts()).length })`);
+  check("American Legal: not allowed and no scripts registered at install", before === JSON.stringify({ allowed: false, scripts: 0 }), before);
+  // Allowing the site takes a click in Chrome's own prompt, which a test can't make. So a second copy of the
+  // extension is loaded with the site already allowed: it must register its scripts and run there, with
+  // nothing in its manifest's content_scripts for American Legal.
+  const copy = await Deno.makeTempDir();
+  for (const name of ["manifest.json", "background.js", "lib", "content", "popup", "styles", "fonts", "icons"]) {
+    await new Deno.Command("cp", { args: ["-r", `${ext}/${name}`, copy] }).output();
+  }
+  const m = JSON.parse(await Deno.readTextFile(`${copy}/manifest.json`));
+  m.host_permissions.push(...m.optional_host_permissions);
+  await Deno.writeTextFile(`${copy}/manifest.json`, JSON.stringify(m));
+  const allowedId = (await c.send("Extensions.loadUnpacked", { path: copy })).id;
+  await wait(1500);
+  const sw2 = (await c.send("Target.getTargets")).targetInfos.find((t: any) => t.type === "service_worker" && t.url.includes(allowedId));
+  const sw2Session = (await c.send("Target.attachToTarget", { targetId: sw2.targetId, flatten: true })).sessionId;
+  const ids = (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.scripting.getRegisteredContentScripts().then((s) => s.map((x) => x.id).join())` }, sw2Session)).result.value;
+  check("American Legal: once allowed, its scripts are registered", ids === "site-amlegal", ids);
+  const q = await openPage(AMLEGAL, allowedId);
+  check("American Legal: once allowed, Pin and Cite appear on each section, not the chapter",
+    await q.until(`return document.querySelectorAll('.mcw-bar-host').length === 3`, 8000),
+    String(await q.page(`return document.querySelectorAll('.mcw-bar-host').length`)));
+  const AL = `const alBar = (num) => [...document.querySelectorAll('.mcw-bar-host')].find((b) => b.closest('.jsx-parser').textContent.replace(/\\s+/g, ' ').includes(num));`;
+  const alCite = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-1 ')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: citation names the city, code, section and link",
+    alCite === "Albuquerque, NM Albuquerque Code of Ordinances § 1-1-1, TITLE OF CODE. https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097", alCite);
+  await q.key("Escape", "Escape", 27);
+  const alPin = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-18 ')), 'Pin'); await new Promise((r) => setTimeout(r, 600));
+    const got = await chrome.storage.local.get('pins');
+    const pin = (got.pins || []).find((p) => p.number === '§ 1-1-18');
+    return pin ? JSON.stringify({ version: pin.version, platform: pin.platform, history: pin.text.includes('(Ord. 40-1975'), extras: /Share|Download|Bookmark|Annotations/.test(pin.text) || pin.text.includes("§ 1-1-18") }) : 'no pin';`);
+  check("American Legal: a pin keeps the text and history note, without the page's menus or heading",
+    alPin === JSON.stringify({ version: "2026 S-96", platform: "amlegal", history: true, extras: false }), alPin);
+
+  await q.shot("amlegal");
+
+  const IDO = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuqido/0-0-0-17752";
+  const r = await openPage(IDO, allowedId);
+  check("American Legal: one Copy table button per table (the header copy is skipped)",
+    await r.until(`return document.querySelectorAll('.mcw-table-host').length === 1`, 8000),
+    String(await r.page(`return document.querySelectorAll('.mcw-table-host').length`)));
+  await r.shot("amlegal-ido");
+  const idoTsv = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-table-host')), 'Copy table'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  const idoLines = idoTsv.split("\n");
+  check("American Legal: IDO table copies with its header row and even columns",
+    idoLines[0].startsWith("Previous Zone or Overlay\t") && idoLines.every((l: string) => l.split("\t").length === idoLines[0].split("\t").length), JSON.stringify(idoLines.slice(0, 3)));
+  const idoCite = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-bar-host')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: the IDO's short heading number cites in full",
+    idoCite.startsWith("Albuquerque, NM Integrated Development Code § 14-16-3-2, OVERLAY ZONE SUMMARY TABLE."), idoCite);
+  await c.send("Extensions.uninstall", { id: allowedId }).catch(() => {});
 }
 
 c.close();

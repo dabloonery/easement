@@ -29,18 +29,26 @@
       <p class="pop-lead"><strong>Reload this page to start.</strong> Tabs opened before you installed Easement need one reload.</p>
       <button class="db-btn db-btn--primary" type="button" id="reload">Reload page</button>
     </section>
+    <section id="opt-in" hidden>
+      <p class="pop-status" role="status"><span class="db-led"></span><span>Off on American Legal</span></p>
+      <p class="pop-lead"><strong>Easement works here too, once you turn it on.</strong> Chrome will ask you to let it read pages on codelibrary.amlegal.com. It still reads only the page you have open and sends nothing anywhere.</p>
+      <button class="db-btn db-btn--primary" type="button" id="turn-on">Turn on for American Legal</button>
+      <p id="opt-in-note" class="db-meta pop-note" aria-live="polite"></p>
+    </section>
     <section id="off-site" hidden>
-      <p class="pop-lead"><strong>Works on Municode and eCode360.</strong> Open a city or county code there, and Pin and Cite appear next to each section.</p>
+      <p class="pop-lead"><strong>Works on Municode, eCode360 and American Legal.</strong> Open a city or county code there, and Pin and Cite appear next to each section.</p>
     </section>
     <section id="recent" class="pop-recent" hidden aria-labelledby="recent-title">
       <div class="pop-recent-head"><h2 id="recent-title">Recent pins</h2><span id="recent-count" class="db-meta"></span></div>
       <ul id="recent-list"></ul>
       <p id="recent-note" class="db-meta pop-note" aria-live="polite"></p>
     </section>
+    <p class="pop-help"><a id="help-shape" href="mailto:hello@dabloonery.com?subject=Easement%20feedback" target="_blank" rel="noopener">Help shape Easement</a> <span class="db-meta">hello@dabloonery.com</span></p>
   </main>
 
   <footer class="pop-foot" id="foot">
     <span class="db-meta" id="pin-count"></span>
+    <button class="db-btn db-btn--ghost" type="button" id="copy-citations" title="Copy every pin's citation, one per line, in section order" hidden><span id="copy-citations-icon"></span><span class="lbl">Copy citations</span></button>
     <button class="db-btn db-btn--ghost" type="button" id="copy-all" hidden><span id="copy-all-icon"></span><span class="lbl">Copy all</span></button>
   </footer>
 

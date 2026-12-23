@@ -168,6 +168,29 @@
       drawer.announce(ok ? `Copied ${pins.length} pins, with their headings and tables.` : MCW.COPY_FAILED, ok ? {} : failed);
       return ok;
     },
+    copyCitations: async () => {
+      if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to copy."); return false; }
+      const { citationStyle, includeLink } = state.settings;
+      const ok = await MCW.copyText(MCW.pinsToCitations(state.pins, citationStyle, { includeLink }));
+      drawer.announce(ok ? `Copied ${state.pins.length} citation${state.pins.length === 1 ? "" : "s"}, in section order.` : MCW.COPY_FAILED, ok ? {} : failed);
+      return ok;
+    },
+    backupPins: () => {
+      MCW.download(`easement-backup-${new Date().toISOString().slice(0, 10)}.json`, MCW.pinsToBackup(state.pins), "application/json");
+      drawer.announce("Backup downloaded.");
+    },
+    restorePins: async () => {
+      const file = await MCW.chooseBackupFile();
+      if (!file) return null;
+      const { pins, skipped } = await MCW.readBackupFile(file);
+      const { added, already } = await send("importPins", { pins });
+      // The storage event brings the new pins in too, but may come after this answer.
+      Object.assign(state, { pins: (await send("getState")).pins });
+      pinnedSet = pinnedIds();
+      refreshBars();
+      drawer.render();
+      return MCW.restoreSummary({ added, already, skipped });
+    },
     exportPins: () => {
       if (!state.pins.length) { drawer.announce("Nothing pinned yet, so there's nothing to download."); return; }
       const md = MCW.pinsToMarkdown(state.pins, state.settings.citationStyle);
@@ -230,6 +253,7 @@
         }
         for (const table of section.contentEl.querySelectorAll("table")) {
           if (table.parentElement?.closest("table")) continue; // layout tables inside tables
+          if (adapter.skip.some((sel) => table.closest(sel))) continue; // e.g. American Legal's header copy
           if (table.rows.length < 2) continue;
           // One-column "tables" are lists; there's nothing to line up in a spreadsheet.
           const cols = Math.max(...[...table.rows].map((r) => [...r.cells].reduce((n, c) => n + (c.colSpan || 1), 0)));

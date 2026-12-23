@@ -136,6 +136,29 @@
     return frag;
   }
 
+  // A backup file the person chose -> { pins, skipped }, with every pin's markup sanitized before it's saved.
+  async function readBackupFile(file) {
+    const { pins, skipped } = MCW.parseBackup(await file.text());
+    for (const pin of pins) {
+      if (!pin.html) continue;
+      const box = document.implementation.createHTMLDocument("").createElement("div");
+      box.append(safeFragment(pin.html, box.ownerDocument));
+      pin.html = box.innerHTML;
+    }
+    return { pins, skipped };
+  }
+
+  // Opens the file picker. The input is never added to the page, so the site's own scripts can't reach it.
+  // Resolves to the chosen file, or null if the person cancels.
+  function chooseBackupFile() {
+    return new Promise((resolve) => {
+      const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
+      input.addEventListener("change", () => resolve(input.files[0] || null));
+      input.addEventListener("cancel", () => resolve(null));
+      input.click();
+    });
+  }
+
   // The subsection a selection sits in, like "(B)(2)", read from the markers that start the
   // paragraphs above it ("(B)", "2.", eCode360's "A." list numbers). Tables are skipped.
   function subsectionPinpoint(contentEl, range) {
@@ -151,5 +174,5 @@
     return MCW.pinpoint(markersBefore(range.startContainer, range.startOffset), markersBefore(...end));
   }
 
-  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment, subsectionPinpoint });
+  Object.assign(MCW, { cellText, readTableCells, readTable, readableText, safeHtml, safeFragment, readBackupFile, chooseBackupFile, subsectionPinpoint });
 })(globalThis);

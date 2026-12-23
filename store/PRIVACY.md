@@ -25,8 +25,9 @@ inside the extension. It doesn't collect, sell or share any data, and dabloonery
 
 ## What it reads
 
-Only Municode (library.municode.com) and eCode360 pages that you open, and only to add its buttons and to copy what
-you ask it to copy. It doesn't read any other site, your browsing history or your tabs.
+Only Municode (library.municode.com) and eCode360 pages that you open, and American Legal (codelibrary.amlegal.com)
+pages once you turn Easement on there from its toolbar button, and only to add its buttons and to copy what you ask it
+to copy. It doesn't read any other site, your browsing history or your tabs.
 
 ## Clipboard
 

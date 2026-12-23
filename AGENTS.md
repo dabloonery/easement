@@ -40,10 +40,12 @@ Standing rules:
 - `background.js`: the only writer to `chrome.storage.local` (queued, so two tabs can't undo each
   other), the right-click "Copy with citation" item and the `Alt+Shift+P` shortcut.
 - `popup/`: open the drawer on this tab (or Reload page where Easement isn't running yet), recent pins
-  with Cite, Copy all, Settings and About.
+  with Cite, Copy citations, Copy all, Settings and About. `popup.html#backup` is the same page in a tab, where
+  Restore can wait for the file picker.
 
 Storage: `pins` (array of pinned sections, each with sanitized `html` and plain `text`),
-`settings`, `storageVersion`. Whether the drawer is open is kept per tab in `chrome.storage.session`
+`settings`, `storageVersion`. A new field on a pin also goes in `PIN_FIELDS` in `lib/core.js`, or restoring a backup
+drops it. Whether the drawer is open is kept per tab in `chrome.storage.session`
 (`drawer:<tabId>`). Shape changes bump `STORAGE_VERSION` in `background.js`.
 
 ## Adding a publisher
@@ -52,5 +54,8 @@ Storage: `pins` (array of pinned sections, each with sanitized `html` and plain 
    permalink, the jurisdiction and code name.
 2. Add an adapter in `content/adapters.js` with the date you checked it.
 3. Add the host to `manifest.json` (host permissions, content script matches, web accessible
-   resources) and to `HOSTS` in `background.js`.
+   resources) and to `HOSTS` in `background.js`. A new site after 1.0 goes in as opt-in instead, like American
+   Legal: `optional_host_permissions`, web accessible resources, `OPTIONAL_SITES` in `background.js` and
+   `OPTIONAL_ORIGINS` in `popup/popup.js`. A new required host makes Chrome switch Easement off for everyone until
+   they accept it.
 4. Add a trimmed fixture page and checks in `tests/e2e/`.

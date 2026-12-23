@@ -42,10 +42,11 @@ file.
 Your pins stay in your browser. There's nothing to sign up for, and Easement doesn't send anything anywhere. It only
 reads the code page you have open, and only to add its buttons and copy what you ask for.
 
-It works on library.municode.com and ecode360.com in Chrome, Edge, Brave and Vivaldi. It's free, and the code is on
+It works on library.municode.com and ecode360.com, and on codelibrary.amlegal.com once you turn it on there, in
+Chrome, Edge, Brave and Vivaldi. It's free, and the code is on
 GitHub: github.com/dabloonery/easement
 
-Not affiliated with Municode or General Code (eCode360). Treat citations as a starting point and check them against
+Not affiliated with Municode, General Code (eCode360) or American Legal Publishing. Treat citations as a starting point and check them against
 the official code before you file anything.
 
 ## Single purpose
@@ -59,11 +60,15 @@ are reading.
 |---|---|
 | `storage` | Keeps the sections the user pins and their settings (citation style, theme, drawer width) in this browser. Whether the drawer is open on a tab is kept in session storage and cleared when the browser closes. |
 | `unlimitedStorage` | Pinned sections keep their text and tables, and zoning tables can be large. This lifts the 10 MB limit on that same local storage so pinning a long section can't fail. Nothing more is stored and nothing leaves the browser. |
-| `contextMenus` | One right-click item, "Copy with citation", shown only on selected text on Municode and eCode360 pages. |
+| `contextMenus` | One right-click item, "Copy with citation", shown only on selected text on Municode and eCode360 pages, and on American Legal pages once the user has turned Easement on there. |
 | `clipboardWrite` | Easement writes to the clipboard only when the user presses a copy button (Cite, Copy table, Copy all) or chooses "Copy with citation". The permission lets the right-click item copy, since a menu click is not a click on the page. Easement never reads the clipboard. |
 | Host: `https://library.municode.com/*`, `https://ecode360.com/*`, `https://*.ecode360.com/*` | The two code sites it works on. Its content script adds the Pin, Cite and Copy table buttons and the pins drawer to code pages there, and reads the section the user pins or cites. It makes no requests to these sites and never reads any other site. |
+| `activeTab` | When the user opens Easement's toolbar popup on an American Legal page, it lets the popup see that the tab is on American Legal, so it can offer to turn Easement on there. It reads nothing on the page. |
+| `scripting` | Once the user allows American Legal, Easement registers its content script for that site, and starts it on American Legal tabs that are already open so the user doesn't have to reload. |
+| Optional host: `https://codelibrary.amlegal.com/*` | American Legal Publishing's code library. Asked for only when the user presses "Turn on for American Legal" in the popup, so people who never use the site never grant it. Once allowed, the content script does there what it does on the other two sites. |
 
-**Content scripts and web-accessible resources:** the content script runs only on the three host patterns above. Its
+**Content scripts and web-accessible resources:** the content script runs only on the three host patterns above,
+and on American Legal once the user allows it. Its
 styles and bundled fonts are web-accessible to those pages only, with `use_dynamic_url`, so other sites can't detect
 the extension through them.
 

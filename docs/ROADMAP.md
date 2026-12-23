@@ -7,7 +7,7 @@ What's next for Easement. Started 2026-12-10. Add new plans here as sections, no
 | Plan | State |
 |---|---|
 | Chrome Web Store | 1.0.0 live since 2026-12-09. New description sent for review 2026-12-10 |
-| American Legal Publishing | Next site to add (the README says so); not started |
+| American Legal Publishing | In PR 13 (2026-12-23), opt-in, checked against saved pages from Albuquerque, NM; a live check is left |
 | Citations to Zotero | Planned (2026-12-10). Step 1 needs nothing new; step 2 waits on Sieve's Zotero code |
 
 ## Ground rules
@@ -23,6 +23,11 @@ dependencies.
 Add codelibrary.amlegal.com as a third site, following "Adding a publisher" in [AGENTS.md](../AGENTS.md): record the
 markup, add an adapter with the date checked, add the host to the manifest and `HOSTS`, and add a trimmed fixture
 with checks. One PR. Many cities that aren't on Municode or eCode360 are there.
+
+It's opt-in (dabloonery, 2026-12-22): the site is an optional host permission, and the popup on an American Legal page
+offers "Turn on for American Legal". Chrome switches an extension off for everyone after an update that adds a required
+host, until each person accepts, so this way current users see nothing until they visit the site. `activeTab` lets the
+popup see it's on American Legal, and `scripting` registers the content script once the site is allowed.
 
 ### Citations to Zotero
 
