@@ -14,6 +14,21 @@ Deno.test("section labels split into number and heading", () => {
   assertEquals(MCW.parseSectionLabel("Definitions."), { number: "", heading: "Definitions" });
 });
 
+Deno.test("section labels that start with a bare number keep the number", () => {
+  assertEquals(MCW.parseSectionLabel("17.08.010 - Definitions."), { number: "17.08.010", heading: "Definitions" });
+  assertEquals(MCW.parseSectionLabel("21A.24.010 GENERAL PROVISIONS"), { number: "21A.24.010", heading: "GENERAL PROVISIONS" });
+  assertEquals(MCW.parseSectionLabel("30-142. Setbacks."), { number: "30-142", heading: "Setbacks" });
+  assertEquals(MCW.parseSectionLabel("9-4.203: Fences"), { number: "9-4.203", heading: "Fences" });
+  assertEquals(MCW.parseSectionLabel("8.04 Animals"), { number: "8.04", heading: "Animals" });
+  assertEquals(MCW.parseSectionLabel("101 - Short title."), { number: "101", heading: "Short title" });
+});
+
+Deno.test("headings that only happen to start with a number aren't section numbers", () => {
+  for (const h of ["100-Year floodplain", "1.5 story dwellings", "2019-2020 fee schedule", "2020 - Amendments", "24-hour uses", "3 or more units"]) {
+    assertEquals(MCW.parseSectionLabel(h), { number: "", heading: h });
+  }
+});
+
 Deno.test("Municode use table: title and key rows become the caption, group rows stay in column one", () => {
   // Shape copied from Austin, TX LDC § 25-2-491 (trimmed to 4 columns).
   const t = MCW.normalizeTable([
@@ -47,6 +62,32 @@ Deno.test("colspan and rowspan expand so columns never shift", () => {
   ]);
   assertEquals(t.headers, ["District", "Setbacks (ft) / Front", "Setbacks (ft) / Side", "Height"]);
   assertEquals(t.rows, [["R-1", "25", "10", "35"], ["R-1", "20", "5", "30"]]);
+});
+
+Deno.test("a merged body cell repeats its value under every column it covers", () => {
+  const t = MCW.normalizeTable([
+    [H("Use"), H("R-1"), H("R-2"), H("C-1")],
+    [C("Duplex"), C("P", { colspan: 2 }), C("—")],
+    [C("Signs"), C("See § 5", { colspan: 2, rowspan: 2 }), C("C")],
+    [C("Kiosks"), C("P")],
+    [C("Not allowed", { colspan: 2 }), C("P"), C("P")],
+  ]);
+  assertEquals(t.rows, [
+    ["Duplex", "P", "P", "—"],
+    ["Signs", "See § 5", "See § 5", "C"],
+    ["Kiosks", "See § 5", "See § 5", "P"],
+    ["Not allowed", "Not allowed", "P", "P"],
+  ]);
+});
+
+Deno.test("a row label merged across label columns is written once", () => {
+  const t = MCW.normalizeTable([
+    [H("Use", { colspan: 2 }), H("R-1")],
+    [C("Residential"), C("Duplex"), C("P")],
+    [C("Group living", { colspan: 2 }), C("C")],
+  ]);
+  assertEquals(t.headers, ["Use", "Use", "R-1"]);
+  assertEquals(t.rows, [["Residential", "Duplex", "P"], ["Group living", "", "C"]]);
 });
 
 Deno.test("ragged rows are padded", () => {
@@ -93,7 +134,27 @@ Deno.test("plain citation", () => {
 Deno.test("Bluebook-style citation uses T10 state abbreviations and the code's year", () => {
   assertEquals(MCW.formatCitation(austin, "bluebook", { includeLink: false }), "Austin, Tex., Land Development Code § 25-2-492 (2026).");
   const eg = { jurisdiction: "Town of East Greenbush, NY", codeTitle: "Code", number: "§ 57-2", heading: "Scope", url: "" };
-  assertEquals(MCW.formatCitation(eg, "bluebook", { now: new Date("2027-03-01") }), "East Greenbush, N.Y., Code § 57-2 (2027).");
+  // No version on the page: no year, rather than today's.
+  assertEquals(MCW.formatCitation(eg, "bluebook"), "East Greenbush, N.Y., Code § 57-2.");
+  assertEquals(MCW.formatCitation(eg, "bluebook", { quote: "Scope text" }), '"Scope text" East Greenbush, N.Y., Code § 57-2.');
+});
+
+Deno.test("bare section numbers are cited, also for pins saved before they were read", () => {
+  const s = { jurisdiction: "Harbor Point, CA", codeTitle: "Municipal Code", number: "17.08.010", heading: "Definitions", version: "MAY 1, 2025" };
+  const cite = "Harbor Point, Cal., Municipal Code § 17.08.010 (2025).";
+  assertEquals(MCW.formatCitation(s, "bluebook"), cite);
+  const old = { ...s, number: "", heading: "17.08.010 - Definitions" };
+  assertEquals(MCW.formatCitation(old, "bluebook"), cite);
+  assertEquals(MCW.formatCitation(old, "plain"), "Harbor Point, CA Municipal Code § 17.08.010, Definitions.");
+});
+
+Deno.test("a citation says what it had to leave out", () => {
+  assertEquals(MCW.citationNote(austin, "bluebook"), "");
+  assertEquals(MCW.citationNote({ ...austin, version: "" }, "bluebook"), "No code year found, so it's left out.");
+  assertEquals(MCW.citationNote({ ...austin, version: "" }, "plain"), "");
+  assertEquals(MCW.citationNote({ ...austin, number: "" }, "plain"), "No section number found in this heading.");
+  assertEquals(MCW.citationNote({ ...austin, number: "", version: "" }, "bluebook"), "No section number found in this heading. No code year found, so it's left out.");
+  assertEquals(MCW.citationNote({ ...austin, number: "", heading: "17.08.010 - Definitions" }, "plain"), "");
 });
 
 Deno.test("Sec. numbers become §", () => {
