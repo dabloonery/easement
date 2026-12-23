@@ -7,7 +7,7 @@ What's next for Easement. Started 2026-12-10. Add new plans here as sections, no
 | Plan | State |
 |---|---|
 | Chrome Web Store | 1.0.0 live since 2026-12-09. New description sent for review 2026-12-10 |
-| American Legal Publishing | In a PR (2026-12-22): opt-in permission done; selectors wait on saved pages |
+| American Legal Publishing | In PR 13 (2026-12-23), opt-in, checked against saved pages from Albuquerque, NM; a live check is left |
 | Citations to Zotero | Planned (2026-12-10). Step 1 needs nothing new; step 2 waits on Sieve's Zotero code |
 
 ## Ground rules

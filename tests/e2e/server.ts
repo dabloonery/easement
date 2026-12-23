@@ -19,7 +19,8 @@ Deno.serve({
   if (/^\/[\w-]+\.css$/.test(pathname)) {
     try { return new Response(await Deno.readTextFile(`${dir}${pathname}`), { headers: { "content-type": "text/css" } }); } catch { /* not there */ }
   }
-  const file = pages[hostname];
+  // American Legal: the IDO's table page has its own fixture.
+  const file = hostname === "codelibrary.amlegal.com" && pathname.includes("/albuqido/") ? `${dir}/amlegal-ido.html` : pages[hostname];
   if (!file || pathname === "/favicon.ico") return new Response("not found", { status: 404 });
   return new Response(await Deno.readTextFile(file), { headers: { "content-type": "text/html; charset=utf-8" } });
 });

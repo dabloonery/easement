@@ -10,7 +10,7 @@
 //   skip                          selectors to leave out of text and saved markup
 //
 // Checked against the live sites on 2026-11-24 (Austin, TX on Municode; East Greenbush, NY on eCode360).
-// American Legal: NOT YET CHECKED against a saved page (see its adapter below).
+// American Legal checked against saved pages on 2026-12-23 (Albuquerque, NM: Code of Ordinances and IDO).
 (function (root) {
   "use strict";
   const MCW = (root.MCW = root.MCW || {});
@@ -129,63 +129,65 @@
   // ---- American Legal Publishing (codelibrary.amlegal.com) --------------------------------
   // Opt-in: runs only after the person allows the site from the popup (optional host permission).
   // Addresses are /codes/<client>/<version>/<code>/<nodeId>, e.g.
-  // /codes/albuquerque/latest/albuquerque_nm/0-0-0-109097 for § 1-1-1. One node per address, with
-  // Previous Doc and Next Doc links. Headings read "§ 1-1-1 TITLE OF CODE."; the breadcrumb reads
-  // NM > Albuquerque > Albuquerque Code of Ordinances > § 1-1-1; the version picker reads "2026 S-96 (current)".
-  // TODO(dabloonery): the selectors marked "unverified" are guesses until they're checked against a saved
-  // page. Everything taken from the address is checked.
+  // /codes/albuquerque/latest/albuquerque_nm/0-0-0-109097. React app. The page draws a run of documents
+  // (chapter, article, sections), each in <div id="section-N"><div class="jsx-parser"><div>. In a section's
+  // block, the heading is <div id="rid-<nodeId>" class="Section toc-destination rbox"><h5><a name="JD_1-1-1">
+  // followed by its text as sibling <div class="rbox Normal-Level"> blocks. The anchor name carries the full
+  // section number even where the heading prints a short one (the IDO's "3-2" is § 14-16-3-2). Tables come
+  // twice: a header copy (.xsl-table--header) and the full table (.xsl-table--body).
   const AMLEGAL_PATH = /^\/codes\/([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/?#]+))?/;
   const amlegal = {
     id: "amlegal",
     name: "American Legal",
-    skip: [".mcw-host", ".annotation", ".annotations", "#google_translate_element", ".goog-te-gadget"], // unverified
+    skip: [".mcw-host", ".rbox.Section", ".code-options", ".annotation-drawer", ".xsl-table--header"],
     matches: (loc) => loc.hostname === "codelibrary.amlegal.com" && AMLEGAL_PATH.test(loc.pathname),
     context() {
       const [, , version, code] = location.pathname.match(AMLEGAL_PATH) || [];
-      const crumbs = [...document.querySelectorAll('nav[aria-label*="breadcrumb" i] li, .breadcrumb li, .breadcrumbs a')] // unverified
-        .map((el) => clean(el.textContent)).filter(Boolean);
+      // Breadcrumb: NM > Albuquerque > Albuquerque Code of Ordinances > § 1-1-1 TITLE OF CODE.
+      const crumbs = [...document.querySelectorAll(".codenav__breadcrumbs .breadcrumb-item")].map((el) => clean(el.textContent));
       return {
         jurisdiction: amlegalPlace(crumbs, code),
-        codeTitle: crumbs.length >= 3 ? crumbs[2] : "Code of Ordinances",
+        codeTitle: (crumbs.length >= 4 && crumbs[2]) || "Code of Ordinances",
         version: amlegalVersion(version),
       };
     },
     sections() {
-      const [, client, , code, pageNode] = location.pathname.match(AMLEGAL_PATH) || [];
+      const [, client, , code] = location.pathname.match(AMLEGAL_PATH) || [];
       const out = [];
-      const seen = new Set();
-      // unverified: section blocks and their headings
-      for (const heading of document.querySelectorAll("h1, h2, h3, h4, h5, h6, .Section-heading, .section-heading")) {
-        const label = clean(heading.textContent);
-        if (!/^§+\s*\S/.test(label) || heading.closest(".mcw-host, nav, header")) continue;
-        const root = heading.closest('[id^="rid-"], [id*="0-0-0-"], .Section, section, article') || heading.parentElement;
-        if (!root || seen.has(root)) continue;
-        seen.add(root);
-        const { number, heading: title } = parseSectionLabel(label);
-        const nodeId = (root.id.match(/0-0-0-\d+/) || [])[0] || pageNode || "";
-        const url = new URL(location.origin);
-        url.pathname = `/codes/${client}/latest/${code}/${nodeId}`;
+      for (const box of document.querySelectorAll('.rbox.Section[id^="rid-"]')) {
+        const headingEl = box.querySelector("h1, h2, h3, h4, h5, h6");
+        const contentEl = box.parentElement;
+        if (!headingEl || !contentEl || contentEl === document.body) continue;
+        const nodeId = box.id.slice(4);
+        const label = clean(headingEl.textContent);
+        const anchor = clean(headingEl.querySelector('a[name^="JD_"]')?.getAttribute("name")?.slice(3));
+        let { number, heading } = parseSectionLabel(label);
+        if (anchor && /\d/.test(anchor)) {
+          number = `§ ${anchor}`;
+          // Drop the number as printed ("§ 1-1-1", "3-2") from the heading.
+          heading = label.replace(/^§*\s*[\d][\w.\-]*\s*/, "").replace(/\.$/, "");
+        }
+        if (!number && !heading) continue;
         out.push({
-          key: `amlegal:${client}:${code}:${nodeId || number}`,
-          number, heading: title, url: url.href,
-          headingEl: heading, contentEl: root,
-          barParent: heading.parentElement,
-          root,
+          key: `amlegal:${client}:${code}:${nodeId}`,
+          number, heading,
+          url: `${location.origin}/codes/${client}/latest/${code}/${nodeId}`,
+          headingEl, contentEl,
+          barParent: headingEl,
+          root: contentEl,
         });
       }
       return out;
     },
-    tableAnchor: (table) => table.closest(".table-wrapper, .table-responsive") || table, // unverified
+    tableAnchor: (table) => table.closest(".xsl-table--scroll") || table,
   };
 
   // The supplement the page shows, like "2026 S-96", with "(current)" dropped. A version in the address
   // other than "latest" is used when the picker can't be read.
   function amlegalVersion(fromPath = "") {
-    for (const el of document.querySelectorAll("button, option:checked, span, div")) {
-      if (el.children.length > 2) continue;
-      const m = clean(el.textContent).match(/^(\d{4}\s+S-\d+)(?:\s*\(current\))?$/i);
-      if (m) return m[1];
-    }
+    const picker = document.querySelector('.codenav__versions button[aria-label="Select version"]');
+    const shown = clean(picker?.getAttribute("title") || picker?.textContent).replace(/\s*\(current\)$/i, "");
+    if (shown) return shown;
     return fromPath && fromPath !== "latest" ? decodeURIComponent(fromPath) : "";
   }
 

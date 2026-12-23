@@ -33,11 +33,11 @@ async function pickFile(sessionId: string, path: string, press: () => Promise<un
   await c.send("DOM.setFileInputFiles", { files: [path], backendNodeId: (await opened).backendNodeId }, sessionId);
 }
 
-async function openPage(url: string) {
+async function openPage(url: string, id = extId) {
   const { targetId } = await c.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
   await c.send("Page.enable", {}, sessionId);
-  const { evaluate, page } = await extensionPage(c, sessionId, extId);
+  const { evaluate, page } = await extensionPage(c, sessionId, id);
   await c.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
   await c.send("Browser.grantPermissions", { origin: new URL(url).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await c.send("Page.navigate", { url }, sessionId);
@@ -483,10 +483,37 @@ const H = `
   const sw2Session = (await c.send("Target.attachToTarget", { targetId: sw2.targetId, flatten: true })).sessionId;
   const ids = (await c.send("Runtime.evaluate", { awaitPromise: true, returnByValue: true, expression: `chrome.scripting.getRegisteredContentScripts().then((s) => s.map((x) => x.id).join())` }, sw2Session)).result.value;
   check("American Legal: once allowed, its scripts are registered", ids === "site-amlegal", ids);
-  const q = await openPage(AMLEGAL);
-  let shown = false;
-  for (let i = 0; i < 30 && !shown; i++) { await wait(300); shown = await q.page(`return document.querySelectorAll('.mcw-host').length > 0`).catch(() => false); }
-  check("American Legal: once allowed, Pin and Cite appear", shown);
+  const q = await openPage(AMLEGAL, allowedId);
+  check("American Legal: once allowed, Pin and Cite appear on each section, not the chapter",
+    await q.until(`return document.querySelectorAll('.mcw-bar-host').length === 3`, 8000),
+    String(await q.page(`return document.querySelectorAll('.mcw-bar-host').length`)));
+  const AL = `const alBar = (num) => [...document.querySelectorAll('.mcw-bar-host')].find((b) => b.closest('.jsx-parser').textContent.replace(/\\s+/g, ' ').includes(num));`;
+  const alCite = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-1 ')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: citation names the city, code, section and link",
+    alCite === "Albuquerque, NM Albuquerque Code of Ordinances § 1-1-1, TITLE OF CODE. https://codelibrary.amlegal.com/codes/albuquerque/latest/albuquerque_nm/0-0-0-109097", alCite);
+  await q.key("Escape", "Escape", 27);
+  const alPin = await q.evaluate(`${H} ${AL} await click(sr(alBar('§ 1-1-18 ')), 'Pin'); await new Promise((r) => setTimeout(r, 600));
+    const got = await chrome.storage.local.get('pins');
+    const pin = (got.pins || []).find((p) => p.number === '§ 1-1-18');
+    return pin ? JSON.stringify({ version: pin.version, platform: pin.platform, history: pin.text.includes('(Ord. 40-1975'), extras: /Share|Download|Bookmark|Annotations/.test(pin.text) || pin.text.includes("§ 1-1-18") }) : 'no pin';`);
+  check("American Legal: a pin keeps the text and history note, without the page's menus or heading",
+    alPin === JSON.stringify({ version: "2026 S-96", platform: "amlegal", history: true, extras: false }), alPin);
+
+  await q.shot("amlegal");
+
+  const IDO = "https://codelibrary.amlegal.com/codes/albuquerque/latest/albuqido/0-0-0-17752";
+  const r = await openPage(IDO, allowedId);
+  check("American Legal: one Copy table button per table (the header copy is skipped)",
+    await r.until(`return document.querySelectorAll('.mcw-table-host').length === 1`, 8000),
+    String(await r.page(`return document.querySelectorAll('.mcw-table-host').length`)));
+  await r.shot("amlegal-ido");
+  const idoTsv = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-table-host')), 'Copy table'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  const idoLines = idoTsv.split("\n");
+  check("American Legal: IDO table copies with its header row and even columns",
+    idoLines[0].startsWith("Previous Zone or Overlay\t") && idoLines.every((l: string) => l.split("\t").length === idoLines[0].split("\t").length), JSON.stringify(idoLines.slice(0, 3)));
+  const idoCite = await r.evaluate(`${H} await click(sr(document.querySelector('.mcw-bar-host')), 'Cite'); await new Promise((r) => setTimeout(r, 300)); return clip();`);
+  check("American Legal: the IDO's short heading number cites in full",
+    idoCite.startsWith("Albuquerque, NM Integrated Development Code § 14-16-3-2, OVERLAY ZONE SUMMARY TABLE."), idoCite);
   await c.send("Extensions.uninstall", { id: allowedId }).catch(() => {});
 }
 
