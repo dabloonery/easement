@@ -1,44 +1,36 @@
-"""Draws the toolbar icons: a drafting-blue bookmark ribbon with a white section sign in IBM Plex
-Serif SemiBold. The ribbon is 92 by 124 units (rounded top corners, notched foot), scaled to fill the
-icon's height. The 128 px icon keeps 16 px clear on each side (Chrome Web Store rule).
-The same shape is drawn as SVG by MCW.markSvg in lib/panels.js; change both together.
+"""Draws the toolbar icons: a white section sign in IBM Plex Serif on a drafting-blue rounded tile.
+This is the dabloonery icon family shared with Tirekick and Sieve: a rounded tile in the product's color with
+the product's symbol centered on it. The 128 px icon keeps 16 px clear on each side (Chrome Web Store rule);
+smaller sizes fill nearly the whole square. The 16 and 32 px icons use the Bold weight so the sign stays legible.
+The same tile is drawn as SVG by MCW.markSvg in lib/panels.js; change both together.
 Run: python3 scripts/make-icons.py [out-dir]  (needs Pillow)."""
 from PIL import Image, ImageDraw, ImageFont
-import math
 import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FONT = ROOT / "fonts" / "ibm-plex-serif-latin-600-normal.woff2"
+FONTS = {"semibold": ROOT / "fonts" / "ibm-plex-serif-latin-600-normal.woff2",
+         "bold": ROOT / "fonts" / "ibm-plex-serif-latin-700-normal.woff2"}
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "icons"
 BLUE = (47, 93, 138, 255)     # accent, light theme (#2f5d8a)
 WHITE = (255, 255, 255, 255)  # on-accent, light theme
-W, H, R, NOTCH = 92, 124, 12, 22  # ribbon in design units
+# size: (tile inset, corner radius, glyph height as a share of the tile, weight)
+TILE = {16: (0.5, 3.5, 0.78, "bold"), 32: (1, 7, 0.74, "bold"), 48: (2, 10, 0.70, "semibold"), 128: (16, 22, 0.66, "semibold")}
 
-
-def ribbon(x, y, k):
-    """Outline points for the ribbon, top-left at (x, y), k pixels per unit."""
-    pts = []
-    for cx, cy, a0 in ((R, R, 180), (W - R, R, 270)):  # top-left, then top-right corner
-        for i in range(17):
-            a = math.radians(a0 + 90 * i / 16)
-            pts.append((x + (cx + R * math.cos(a)) * k, y + (cy + R * math.sin(a)) * k))
-    pts += [(x + W * k, y + H * k), (x + W / 2 * k, y + (H - NOTCH) * k), (x, y + H * k)]
-    return pts
-
-
-for size in (16, 32, 48, 128):
-    s = size * 4  # draw large, then shrink for clean edges
+for size, (inset, radius, share, weight) in TILE.items():
+    k = 8  # draw large, then shrink for clean edges
+    s = size * k
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    pad = s * (16 / 128) if size == 128 else s * (1 / 64)
-    k = (s - 2 * pad) / H
-    x, y = (s - W * k) / 2, pad
-    d.polygon(ribbon(x, y, k), fill=BLUE)
-    font = ImageFont.truetype(str(FONT), round(80 * k))
+    a, b = inset * k, s - inset * k
+    d.rounded_rectangle((a, a, b, b), radius=radius * k, fill=BLUE)
+    side = b - a
+    # Size the font so the sign's ink is `share` of the tile's height, then center its ink box.
+    probe = ImageFont.truetype(str(FONTS[weight]), 1000)
+    box = probe.getbbox("§")
+    font = ImageFont.truetype(str(FONTS[weight]), round(1000 * share * side / (box[3] - box[1])))
     box = d.textbbox((0, 0), "§", font=font)
     w, h = box[2] - box[0], box[3] - box[1]
-    cy = y + 46 * k  # optical center of the upper body, above the notch
-    d.text((x + (W * k - w) / 2 - box[0], cy - h / 2 - box[1]), "§", font=font, fill=WHITE)
+    d.text((s / 2 - w / 2 - box[0], s / 2 - h / 2 - box[1]), "§", font=font, fill=WHITE)
     img.resize((size, size), Image.LANCZOS).save(OUT / f"icon-{size}.png")
     print("wrote", size)

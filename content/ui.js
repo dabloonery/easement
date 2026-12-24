@@ -400,7 +400,7 @@
     const iconBtn = (icon, label, onclick) => el(doc, "button", { type: "button", class: "db-btn db-btn--icon", "aria-label": label, title: label, onclick, html: ICONS[icon] });
     const title = el(doc, "h2", { class: "mcw-title", text: "Pins", tabindex: "-1" });
     const header = el(doc, "header", { class: "db-topbar" },
-      el(doc, "div", { class: "db-brand" }, el(doc, "span", { html: MCW.markSvg(18) }), title, count),
+      el(doc, "div", { class: "db-brand" }, el(doc, "span", { html: MCW.markSvg(20) }), title, count),
       el(doc, "nav", { class: "db-actions", "aria-label": "Pins actions" },
         compareBtn,
         iconBtn("gear", "Settings", () => openSettings()),
