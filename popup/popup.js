@@ -9,7 +9,7 @@ const RECENT = 5;
 // Sites that need the person's OK first, by the name the popup shows.
 const OPTIONAL_ORIGINS = { "American Legal": ["https://codelibrary.amlegal.com/*"] };
 
-$("#mark").innerHTML = MCW.markSvg(18);
+$("#mark").innerHTML = MCW.markSvg(20);
 $("#open-settings").innerHTML = MCW.ICONS.gear;
 $("#copy-all-icon").innerHTML = MCW.ICONS.copy;
 $("#copy-citations-icon").innerHTML = MCW.ICONS.cite;
