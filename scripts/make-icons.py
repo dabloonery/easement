@@ -1,8 +1,8 @@
-"""Draws the toolbar icons: "the lot", two white parcels with a dashed blue easement strip between them, on a
-drafting-blue rounded tile. This is the dabloonery icon family shared with Tirekick and Sieve: a rounded tile in the
+"""Draws the toolbar icons: a path crossing a parcel, which is what an easement is, on a drafting-blue rounded tile.
+An original drawing. This is the dabloonery icon family shared with Tirekick and Sieve: a rounded tile in the
 product's color with the product's symbol centered on it. The 128 px icon keeps 16 px clear on each side (Chrome Web
 Store rule); smaller sizes fill nearly the whole square. The 16 px icon uses its own simpler drawing (scripts/mark/mark-16.svg)
-so the strip stays legible. Colors are token values from styles/tokens.css (light --accent #2f5d8a, --on-accent #ffffff,
+so the path stays legible. Colors are token values from styles/tokens.css (light --accent #2f5d8a, --on-accent #ffffff,
 dark --accent #86aedc). The same drawing is inlined by MCW.markSvg in lib/panels.js and in store/art.html; change all
 three together.
 Run: python3 scripts/make-icons.py [out-dir]  (needs cairosvg and Pillow)."""
@@ -15,7 +15,7 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "icons"
-# size: (source drawing, tile inset in px). The 16 px drawing carries its own half-pixel inset.
+# size: (source drawing, tile inset in px).
 TILE = {16: ("mark-16.svg", 0), 32: ("mark.svg", 1), 48: ("mark.svg", 2), 128: ("mark.svg", 16)}
 
 for size, (name, inset) in TILE.items():

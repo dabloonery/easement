@@ -100,7 +100,7 @@ appears. Upload in this order:
 
 - **Small promo tile:** `store/promo-small.png` (440 × 280). **Marquee:** `store/promo-marquee.png` (1400 × 560;
   only needed to be featured).
-- **Store icon:** the manifest's `icons/icon-128.png` (the lot: two parcels and a dashed easement strip on a blue rounded tile, 96 px, with 16 px clear space around it; the dabloonery icon family).
+- **Store icon:** the manifest's `icons/icon-128.png` (a path crossing a parcel, on a blue rounded tile, 96 px, with 16 px clear space around it; the dabloonery icon family).
 
 To redraw after an interface change: `deno task store-art` (or `scripts/store-art.sh --no-capture` to reframe the
 captures already in `store/screenshots/raw/`).
