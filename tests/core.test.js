@@ -113,6 +113,29 @@ Deno.test("TSV flattens tabs and newlines", () => {
   assertEquals(MCW.tableToTSV({ caption: [], headers: ["A", "B"], rows: [["1\t2", "3\n4"]] }), "A\tB\n1 2\t3 4");
 });
 
+Deno.test("cells a spreadsheet would turn into something else are found; plain numbers and words aren't", () => {
+  for (const t of ["10-15", "10 - 15", "1/2", "3/4/2020", "2020-01-02", "05", "007", "2:1", "2E1", "(1)", "Mar 5", "5-Mar", "June 2020", "=A1", "@SUM(A1)", "+A1"]) assert(MCW.needsTextCell(t), t);
+  for (const t of ["43,560", "0.5", "-5", "+10%", "35", "$1,200", "P", "—", "-", "", "R-1", "10–15 ft", "Marina", "May be permitted", "(a)", "100 feet"]) assert(!MCW.needsTextCell(t), t);
+});
+
+Deno.test("the copied table marks risky cells as text and leaves numbers as numbers", () => {
+  const html = MCW.tableToHtml({ caption: ["Title"], headers: ["Use", "R-1"], rows: [["Side <yard>", "10-15"], ["Lot", "43,560"]] });
+  assertEquals(html, '<table><tr><td>Title</td><td></td></tr><tr><th>Use</th><th>R-1</th></tr><tr><td>Side &lt;yard&gt;</td><td style="mso-number-format:\'\\@\'" data-sheets-value="{&quot;1&quot;:2,&quot;2&quot;:&quot;10-15&quot;}">10-15</td></tr><tr><td>Lot</td><td>43,560</td></tr></table>');
+  assert(!MCW.tableToHtml({ caption: [], headers: ["", ""], rows: [["a", "b"]] }).includes("<th>"));
+});
+
+Deno.test("text marked for Google Sheets survives quotes and markup in the cell", () => {
+  const html = MCW.tableToHtml({ caption: [], headers: [], rows: [['=IF(A1<2,"a&b")']] });
+  const attr = /data-sheets-value="([^"]*)"/.exec(html)[1];
+  assert(!/[<>]/.test(attr));
+  const value = attr.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assertEquals(JSON.parse(value), { 1: 2, 2: '=IF(A1<2,"a&b")' });
+});
+
+Deno.test("tab-separated cells that would run as formulas are defused too", () => {
+  assertEquals(MCW.tableToTSV({ caption: [], headers: [], rows: [["=1+1", "@x", "-5", "—", "10-15"]] }), "'=1+1\t'@x\t-5\t—\t10-15");
+});
+
 Deno.test("a copied table starts with its title and key, one row each, as wide as the grid", () => {
   const t = { caption: ["Table 1, uses", "P = Permitted"], headers: ["Use", "R-1"], rows: [["Retail", "P"]] };
   assertEquals(MCW.tableToTSV(t), "Table 1, uses\t\nP = Permitted\t\nUse\tR-1\nRetail\tP");
