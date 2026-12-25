@@ -1,36 +1,30 @@
-"""Draws the toolbar icons: a white section sign in IBM Plex Serif on a drafting-blue rounded tile.
-This is the dabloonery icon family shared with Tirekick and Sieve: a rounded tile in the product's color with
-the product's symbol centered on it. The 128 px icon keeps 16 px clear on each side (Chrome Web Store rule);
-smaller sizes fill nearly the whole square. The 16 and 32 px icons use the Bold weight so the sign stays legible.
-The same tile is drawn as SVG by MCW.markSvg in lib/panels.js; change both together.
-Run: python3 scripts/make-icons.py [out-dir]  (needs Pillow)."""
-from PIL import Image, ImageDraw, ImageFont
+"""Draws the toolbar icons: "the lot", two white parcels with a dashed blue easement strip between them, on a
+drafting-blue rounded tile. This is the dabloonery icon family shared with Tirekick and Sieve: a rounded tile in the
+product's color with the product's symbol centered on it. The 128 px icon keeps 16 px clear on each side (Chrome Web
+Store rule); smaller sizes fill nearly the whole square. The 16 px icon uses its own simpler drawing (scripts/mark/mark-16.svg)
+so the strip stays legible. Colors are token values from styles/tokens.css (light --accent #2f5d8a, --on-accent #ffffff,
+dark --accent #86aedc). The same drawing is inlined by MCW.markSvg in lib/panels.js and in store/art.html; change all
+three together.
+Run: python3 scripts/make-icons.py [out-dir]  (needs cairosvg and Pillow)."""
+import io
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-FONTS = {"semibold": ROOT / "fonts" / "ibm-plex-serif-latin-600-normal.woff2",
-         "bold": ROOT / "fonts" / "ibm-plex-serif-latin-700-normal.woff2"}
-OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "icons"
-BLUE = (47, 93, 138, 255)     # accent, light theme (#2f5d8a)
-WHITE = (255, 255, 255, 255)  # on-accent, light theme
-# size: (tile inset, corner radius, glyph height as a share of the tile, weight)
-TILE = {16: (0.5, 3.5, 0.78, "bold"), 32: (1, 7, 0.74, "bold"), 48: (2, 10, 0.70, "semibold"), 128: (16, 22, 0.66, "semibold")}
+import cairosvg
+from PIL import Image
 
-for size, (inset, radius, share, weight) in TILE.items():
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "icons"
+# size: (source drawing, tile inset in px). The 16 px drawing carries its own half-pixel inset.
+TILE = {16: ("mark-16.svg", 0), 32: ("mark.svg", 1), 48: ("mark.svg", 2), 128: ("mark.svg", 16)}
+
+for size, (name, inset) in TILE.items():
+    svg = (ROOT / "scripts" / "mark" / name).read_bytes()
+    side = size - 2 * inset
     k = 8  # draw large, then shrink for clean edges
-    s = size * k
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    a, b = inset * k, s - inset * k
-    d.rounded_rectangle((a, a, b, b), radius=radius * k, fill=BLUE)
-    side = b - a
-    # Size the font so the sign's ink is `share` of the tile's height, then center its ink box.
-    probe = ImageFont.truetype(str(FONTS[weight]), 1000)
-    box = probe.getbbox("§")
-    font = ImageFont.truetype(str(FONTS[weight]), round(1000 * share * side / (box[3] - box[1])))
-    box = d.textbbox((0, 0), "§", font=font)
-    w, h = box[2] - box[0], box[3] - box[1]
-    d.text((s / 2 - w / 2 - box[0], s / 2 - h / 2 - box[1]), "§", font=font, fill=WHITE)
-    img.resize((size, size), Image.LANCZOS).save(OUT / f"icon-{size}.png")
+    png = cairosvg.svg2png(bytestring=svg, output_width=side * k, output_height=side * k)
+    tile = Image.open(io.BytesIO(png)).convert("RGBA").resize((side, side), Image.LANCZOS)
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    img.alpha_composite(tile, (inset, inset))
+    img.save(OUT / f"icon-{size}.png")
     print("wrote", size)

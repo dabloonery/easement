@@ -49,7 +49,7 @@ Plain Manifest V3: no build step and no dependencies. The folder loads unpacked 
 | `deno task e2e` | Loads the extension in headless Chrome and drives the fixture pages (needs Chrome and openssl) |
 | `deno task pack` | Checks the package and writes `dist/easement-<version>.zip` for the store |
 | `deno task store-art` | Redraws the store screenshots and promo tiles in `store/` (see `store/LISTING.md`) |
-| `python3 scripts/make-icons.py` | Redraws the toolbar icons from the bundled font |
+| `python3 scripts/make-icons.py` | Redraws the toolbar icons from `scripts/mark/mark.svg` and `scripts/mark/mark-16.svg` (needs cairosvg) |
 
 GitHub Actions runs the unit tests, the browser tests and the pack check on every pull request.
 Everything the Chrome Web Store asks for (listing text, permission notes, privacy policy, security review,
