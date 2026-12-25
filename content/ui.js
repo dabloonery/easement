@@ -40,6 +40,7 @@
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-400-italic.woff2")}") format("woff2");font-weight:400;font-style:italic;font-display:swap}`,
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-600-normal.woff2")}") format("woff2");font-weight:600;font-display:swap}`,
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-700-normal.woff2")}") format("woff2");font-weight:700;font-display:swap}`,
+      `@font-face{font-family:"MCW Wordmark";src:url("${url("fonts/easement-wordmark.woff2")}") format("woff2");font-weight:700;font-display:swap}`,
     ].join("\n");
     (document.head || document.documentElement).append(style);
   }

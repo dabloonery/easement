@@ -15,7 +15,7 @@
   .art { display:none; position:relative; overflow:hidden; background:var(--surface); color:var(--ink); font-family:"Archivo", system-ui, sans-serif; }
   .brand { display:flex; align-items:center; gap:.42em; }
   .brand svg { height:1.4em; width:1.4em; flex:none; }
-  .wordmark { font:700 1em/1 "IBM Plex Serif", Georgia, serif; letter-spacing:.09em; color:var(--ink); }
+  .wordmark { font:700 1.2em/1 "Easement Wordmark", Rockwell, Georgia, serif; letter-spacing:-.01em; color:var(--ink); }
   h1 { font:700 1em/1.12 "Archivo", sans-serif; margin:0; letter-spacing:-.005em; }
   h1 em { font-style:normal; color:var(--accent); }
   .note { font:400 13px/1.3 "IBM Plex Mono", monospace; color:var(--muted); }
@@ -64,13 +64,13 @@
 <template id="mark"><svg aria-hidden="true" viewBox="0 0 96 96"><rect width="96" height="96" rx="21" fill="#2f5d8a"/><g transform="translate(48 48) scale(0.337) translate(-128 -128)"><rect x="36" y="36" width="184" height="184" rx="10" fill="#86aedc" stroke="#fff" stroke-width="24"/><path d="M84 246C84 150 172 106 172 10" fill="none" stroke="#2f5d8a" stroke-width="76"/><path d="M87 218 94 186M116 146 140 110M162 70 169 38" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></g></svg></template>
 
 <div class="art" id="small">
-  <div class="brand"><span class="m"></span><span class="wordmark">EASEMENT</span></div>
+  <div class="brand"><span class="m"></span><span class="wordmark">Easement</span></div>
   <h1>Pin and cite<br><em>municipal codes.</em></h1>
 </div>
 
 <div class="art" id="marquee">
   <div class="copy">
-    <div class="brand"><span class="m"></span><span class="wordmark">EASEMENT</span></div>
+    <div class="brand"><span class="m"></span><span class="wordmark">Easement</span></div>
     <h1>Pin and cite <em>municipal codes.</em></h1>
     <p>Keep sections side by side, copy clean citations and paste zoning tables into a spreadsheet, right on Municode and eCode360.</p>
   </div>
@@ -91,7 +91,7 @@
     const h1 = el.querySelector("h1");
     const cap = document.createElement("div");
     cap.className = "cap";
-    cap.innerHTML = `<div></div><div class="side"><div class="brand"><span class="m"></span><span class="wordmark">EASEMENT</span></div><div class="note">Sample pages. Places and code text are made up.</div></div>`;
+    cap.innerHTML = `<div></div><div class="side"><div class="brand"><span class="m"></span><span class="wordmark">Easement</span></div><div class="note">Sample pages. Places and code text are made up.</div></div>`;
     cap.firstChild.replaceWith(h1);
     el.append(cap);
     const frame = document.createElement("div");

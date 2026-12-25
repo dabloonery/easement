@@ -295,7 +295,7 @@ dialog.db-dialog { position: fixed; margin: auto; }
 dialog p { margin: 0; }
 dialog section > .db-btn { justify-self: start; }
 .db-brand .db-meta { white-space: nowrap; }
-.mcw-about-name { margin: 0; font-family: var(--font-serif); font-weight: 700; font-size: 15px; line-height: 1; text-transform: uppercase; letter-spacing: 0.09em; margin-right: -0.09em; }
+.mcw-about-name { margin: 0; font-family: "MCW Wordmark", Rockwell, Georgia, serif; font-stretch: normal; font-weight: 700; font-size: 22px; line-height: 1; letter-spacing: -0.01em; }
 .db-brand > span:first-child, .db-about > span:first-child { display: flex; }
 .db-about p { margin: 0; }
 
