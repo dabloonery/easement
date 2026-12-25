@@ -72,14 +72,14 @@
   <div class="copy">
     <div class="brand"><span class="m"></span><span class="wordmark">EASEMENT</span></div>
     <h1>Pin and cite <em>municipal codes.</em></h1>
-    <p>Keep sections side by side, copy clean citations and paste zoning tables into Excel, right on Municode and eCode360.</p>
+    <p>Keep sections side by side, copy clean citations and paste zoning tables into a spreadsheet, right on Municode and eCode360.</p>
   </div>
   <div class="frame"><div class="bar"><i></i><i></i><i></i><span>Sample code page</span></div><img src="screenshots/raw/raw-pins.png" alt=""></div>
 </div>
 
 <div class="art cap-art" id="shot1" data-img="raw-pins"><h1>Pin sections from any city's code. <em>They wait in one drawer.</em></h1></div>
 <div class="art cap-art" id="shot2" data-img="raw-cite"><h1>Cite copies a clean citation, <em>and shows exactly what it copied.</em></h1></div>
-<div class="art cap-art" id="shot3" data-img="raw-excel"><h1>Zoning tables go straight into Excel, <em>columns lined up.</em></h1></div>
+<div class="art cap-art" id="shot3" data-img="raw-excel"><h1>Zoning tables paste into a spreadsheet <em>with the columns lined up.</em></h1></div>
 <div class="art cap-art" id="shot4" data-img="raw-compare"><h1>Compare two cities' rules side by side, <em>word by word.</em></h1></div>
 
 <script>
@@ -101,7 +101,7 @@
   }
   for (const m of el.querySelectorAll(".m")) m.outerHTML = markSvg;
   if (art === "shot3") {
-    // What Copy for Excel put on the clipboard (store/shots.ts saves it), as it lands in a spreadsheet.
+    // What Copy table put on the clipboard (store/shots.ts saves it), as it lands in a spreadsheet.
     const x = new XMLHttpRequest();
     x.open("GET", "screenshots/raw/excel.tsv", false);
     x.send();
