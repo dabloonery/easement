@@ -392,7 +392,7 @@
     // Collapsed tab on the right edge.
     const tabCount = el(doc, "span", { class: "mcw-tab-count" });
     const tab = el(doc, "button", { type: "button", class: "mcw-tab", onclick: () => setOpen(true) },
-      el(doc, "span", { class: "mcw-tab-mark", text: "§" }), tabCount);
+      el(doc, "span", { class: "mcw-tab-mark", html: MCW.markSvg(20) }), tabCount);
 
     // Header: Compare, Settings, Close. Export lives in the footer; About at the bottom of Settings.
     const count = el(doc, "span", { class: "db-meta" });

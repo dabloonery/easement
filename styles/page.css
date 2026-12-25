@@ -134,7 +134,7 @@
   font-family: var(--font-sans);
 }
 .mcw-tab:hover { background: var(--raised-hover); }
-.mcw-tab-mark { font: 600 var(--text-lg)/1 var(--font-serif); color: var(--accent); }
+.mcw-tab-mark { display: flex; }
 .mcw-tab-count { font: 500 var(--text-xs)/1 var(--font-sans); color: var(--ink-soft); }
 .mcw-tab-count:empty { display: none; }
 /* After a pin, the count turns accent for a moment. Color only, no movement. */
@@ -202,9 +202,11 @@
 .mcw-rows { list-style: none; margin: 0; padding: 0; }
 .mcw-row { border-bottom: 1px solid var(--rule); }
 .mcw-row:last-child { border-bottom: 0; }
-.mcw-row.is-picked { box-shadow: inset 3px 0 0 var(--accent); }
+/* A picked row: a tint across the whole row, never a bar down one edge. */
+.mcw-row.is-picked { background: color-mix(in srgb, var(--accent) 20%, transparent); --muted: var(--ink-soft); } /* small text stays 4.5:1 or better on the tint */
 .mcw-row-head { display: flex; align-items: flex-start; gap: var(--space-1); padding: 4px var(--space-1) 4px var(--space-1); }
 .mcw-row-head:hover { background: var(--raised-hover); }
+.mcw-row.is-picked .mcw-row-head:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .mcw-row-toggle {
   all: unset; box-sizing: border-box; flex: 1; min-width: 0; min-height: 32px; cursor: pointer;
   display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: start; column-gap: var(--space-2);

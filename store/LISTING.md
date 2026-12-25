@@ -109,7 +109,7 @@ captures already in `store/screenshots/raw/`).
 
 Easement needs no account or setup. Open any code on Municode, for example
 https://library.municode.com/tx/austin/codes/land_development_code, or any town's code on https://ecode360.com. Pin and Cite appear next to each section heading and Copy table above each table.
-Press Pin, then the § tab on the right edge (or Alt+Shift+P) opens the pins drawer. The toolbar icon opens a popup
+Press Pin, then the Easement tab on the right edge (or Alt+Shift+P) opens the pins drawer. The toolbar icon opens a popup
 with recent pins. Easement makes no network requests at all.
 
 ## Before you submit
