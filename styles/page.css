@@ -135,7 +135,7 @@
 }
 .mcw-tab:hover { background: var(--raised-hover); }
 .mcw-tab-mark { font: 600 var(--text-lg)/1 var(--font-serif); color: var(--accent); }
-.mcw-tab-count { font: 500 var(--text-xs)/1 var(--font-mono); color: var(--ink-soft); }
+.mcw-tab-count { font: 500 var(--text-xs)/1 var(--font-sans); color: var(--ink-soft); }
 .mcw-tab-count:empty { display: none; }
 /* After a pin, the count turns accent for a moment. Color only, no movement. */
 .mcw-tab.is-bumped .mcw-tab-count { color: var(--accent); font-weight: 500; }
@@ -194,9 +194,9 @@
 .mcw-group { background: var(--raised); border: 1px solid var(--rule); border-radius: var(--radius-md); overflow: hidden; box-shadow: inset 0 1px 0 var(--edge-hi); }
 .mcw-group-head {
   display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-2) var(--space-3) 6px;
-  border-bottom: 1px solid var(--rule); font: 400 var(--text-xs)/1.4 var(--font-mono);
+  border-bottom: 1px solid var(--rule); font: 400 var(--text-xs)/1.4 var(--font-sans);
 }
-.mcw-group-place { font-weight: 500; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+.mcw-group-place { font-weight: 500; color: var(--ink); }
 .mcw-group-code { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcw-group-count { margin-left: auto; color: var(--muted); }
 .mcw-rows { list-style: none; margin: 0; padding: 0; }
@@ -214,7 +214,7 @@
 .mcw-chev { display: flex; color: var(--muted); padding-top: 2px; }
 .mcw-chev svg { width: 14px; height: 14px; transition: transform var(--ease); }
 .mcw-row-toggle[aria-expanded="true"] .mcw-chev svg { transform: rotate(90deg); }
-.mcw-row .mcw-num { font: 500 13px/1.45 var(--font-mono); white-space: nowrap; }
+.mcw-row .mcw-num { font: 500 13px/1.45 var(--font-sans); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Headings stay as the code prints them, a little smaller, and clamp at two lines until opened. */
 .mcw-row .mcw-heading {
   font: 600 12.5px/1.45 var(--font-serif); letter-spacing: 0.01em; overflow-wrap: anywhere;
@@ -237,12 +237,12 @@
 .mcw-nomatch { margin: 0; padding: var(--space-2); }
 
 /* Find: matches on this page above the pins, each with the line it matched. */
-.mcw-find-head { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-1); font: 500 var(--text-xs)/1.4 var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.mcw-find-head { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-1); font: 500 var(--text-xs)/1.4 var(--font-sans); color: var(--muted); }
 .mcw-find-meta { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .mcw-hit-go .mcw-chev svg { transform: none; }
 .mcw-snippet { margin: 0; padding: 0 var(--space-3) 6px 34px; font: 400 12.5px/1.5 var(--font-serif); color: var(--ink-soft); overflow-wrap: anywhere; }
 .mcw-snippet mark { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
-.mcw-snippet-more { font: 400 var(--text-xs)/1.4 var(--font-mono); color: var(--muted); }
+.mcw-snippet-more { font: 400 var(--text-xs)/1.4 var(--font-sans); color: var(--muted); }
 /* Pinned reads like the chip on the page: accent outline and filled ribbon, not a filled button. */
 .mcw-hit-actions .mcw-mini[aria-pressed="true"] { background: transparent; color: var(--accent); border-color: var(--accent); }
 .mcw-hit-actions { display: flex; gap: var(--space-1); padding: 0 var(--space-3) var(--space-2) 34px; }
@@ -289,7 +289,7 @@ dialog.db-dialog { position: fixed; margin: auto; }
 .mcw-preview {
   margin: 0; padding: var(--space-2) var(--space-3);
   background: var(--sunken); border: 1px solid var(--rule); border-radius: var(--radius-sm);
-  font: var(--text-xs)/1.5 var(--font-mono); color: var(--ink-soft); overflow-wrap: anywhere;
+  font: var(--text-xs)/1.5 var(--font-sans); color: var(--ink-soft); overflow-wrap: anywhere;
 }
 .mcw-btnrow { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 dialog p { margin: 0; }
@@ -308,10 +308,10 @@ dialog section > .db-btn { justify-self: start; }
 .mcw-col header p { margin: 0; }
 .mcw-col header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); }
 .mcw-col header .mcw-heading, .mcw-col header .mcw-version { flex-basis: 100%; }
-.mcw-side { font: 500 11px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.mcw-col .mcw-num { font: 500 var(--text-sm) var(--font-mono); }
+.mcw-side { font: 500 11px var(--font-sans);  color: var(--muted); }
+.mcw-col .mcw-num { font: 500 var(--text-sm) var(--font-sans); font-variant-numeric: tabular-nums; }
 .mcw-col .mcw-heading { font-family: var(--font-serif); font-weight: 600; }
-.mcw-legend { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); font: var(--text-xs) var(--font-mono); color: var(--muted); }
+.mcw-legend { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); font: var(--text-xs) var(--font-sans); color: var(--muted); }
 .mcw-tnote { margin: var(--space-3) 0 0 !important; padding-top: var(--space-2); border-top: 1px dashed var(--rule); }
 .mcw-dialog-extra { margin-left: auto; margin-right: var(--space-2); display: flex; }
 .mcw-dialog-extra .db-btn { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
