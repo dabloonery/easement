@@ -3,13 +3,13 @@
 Easement is a browser extension for reading municipal and zoning codes. It adds a few buttons to code
 pages on Municode and eCode360:
 
-- Press **Copy table** above any code table, and it pastes straight into Excel, Sheets or Numbers. Title rows, merged
+- Press **Copy table** above any code table, and it pastes straight into Excel, Sheets, or Numbers. Title rows, merged
   cells and footnote markers (`[12]`) are handled, so columns line up. The same button's menu copies the
   table as Markdown or saves it as CSV.
 - **Pin** any section to a drawer on the right, grouped by city and code. Pins stay put across cities,
-  codes and tabs.
+  codes, and tabs.
 - Press **Cite** to copy a clean citation and see exactly what it copied. Select text first to quote it.
-  Plain, Bluebook-style or Markdown.
+  Plain, Bluebook-style, or Markdown.
 - **Find** in the drawer searches the sections loaded on the page you're reading, plus your pins. Each
   hit shows the line it matched, with **Pin** and **Cite** right there, and matches are marked on the page. It
   never loads other pages, so for the whole code use the site's own search.
@@ -34,7 +34,7 @@ eCode360 and, once you turn it on from the toolbar button, American Legal Publis
 
 ## Ground rules
 
-- Only reads the page the person is looking at. Never crawls, fetches other pages or calls the
+- Only reads the page the person is looking at. Never crawls, fetches other pages, or calls the
   publishers' APIs.
 - Never gets past a bot check. The live sites block headless browsers, so the browser tests run
   against trimmed copies of their markup (`tests/e2e/fixtures/`).
@@ -45,13 +45,13 @@ Plain Manifest V3: no build step and no dependencies. The folder loads unpacked 
 
 | Command | What it does |
 | --- | --- |
-| `deno task test` | Unit tests for citations, tables and diff (`tests/core.test.js`) |
+| `deno task test` | Unit tests for citations, tables, and diff (`tests/core.test.js`) |
 | `deno task e2e` | Loads the extension in headless Chrome and drives the fixture pages (needs Chrome and openssl) |
 | `deno task pack` | Checks the package and writes `dist/easement-<version>.zip` for the store |
 | `deno task store-art` | Redraws the store screenshots and promo tiles in `store/` (see `store/LISTING.md`) |
 | `python3 scripts/make-icons.py` | Redraws the toolbar icons from `scripts/mark/mark.svg` and `scripts/mark/mark-16.svg` (needs cairosvg) |
 
-GitHub Actions runs the unit tests, the browser tests and the pack check on every pull request.
+GitHub Actions runs the unit tests, the browser tests, and the pack check on every pull request.
 Everything the Chrome Web Store asks for (listing text, permission notes, privacy policy, security review,
 screenshots) is in [store/](store/).
 
