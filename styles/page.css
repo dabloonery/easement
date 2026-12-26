@@ -152,7 +152,7 @@
 .mcw-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 1; }
 .mcw-resize:hover, .mcw-resize:focus-visible { background: var(--rule); outline-offset: -2px; }
 .mcw-drawer .db-topbar { flex: none; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
-/* Product titles use the serif, to match the § mark. */
+/* The drawer's title uses the serif, like the section headings under it. */
 .mcw-title { font-size: var(--text-base); font-family: var(--font-serif); font-weight: 600; } /* centered on the tile mark */
 .mcw-drawer .db-actions .db-btn:not(.db-btn--icon) { min-height: 28px; padding: 4px 10px; font-size: var(--text-xs); }
 .mcw-drawer .db-actions .db-btn svg { width: 14px; height: 14px; }
