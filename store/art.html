@@ -18,12 +18,16 @@
   .wordmark { font:700 1.2em/1 "Easement Wordmark", Rockwell, Georgia, serif; letter-spacing:-.01em; color:var(--ink); }
   h1 { font:700 1em/1.12 "Archivo", sans-serif; margin:0; letter-spacing:-.005em; }
   h1 em { font-style:normal; color:var(--accent); }
+  /* a button named in a headline, drawn like Easement's own (dabloonery's pick, 2026-12-25) */
+  h1 .btn { display:inline-block; font-weight:600; font-size:.83em; line-height:1; padding:.2em .42em .22em; margin:0 .06em; color:var(--blue); background:#fff;
+    border:2px solid var(--blue); border-radius:5px; vertical-align:.05em; letter-spacing:0; }
   .note { font:400 13px/1.3 "IBM Plex Mono", monospace; color:var(--muted); }
 
   /* captioned screenshot, 1280 x 800 */
   .cap-art { width:1280px; height:800px; }
   .cap { position:absolute; left:110px; right:110px; top:0; height:128px; display:flex; align-items:center; justify-content:space-between; gap:28px; }
   .cap h1 { font-size:36px; max-width:860px; }
+  #shot2 h1 { white-space:nowrap; }
   .cap .side { display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex:none; }
   .cap .brand { font-size:19px; }
   .frame { position:absolute; left:110px; top:128px; width:1060px; border-radius:10px 10px 0 0; overflow:hidden; background:#fff;
@@ -61,7 +65,7 @@
   #marquee .frame img { width:730px; }
 </style></head>
 <body>
-<template id="mark"><svg aria-hidden="true" viewBox="0 0 96 96"><rect width="96" height="96" rx="10" fill="#2f5d8a"/><path fill="#fff" d="M15 14H77.4L80 33.4L68 35L65.6 25.5H40V70.5H66L68.4 60.6L81 62.4L78.2 82H15V70.5H24.5V25.5H15Z"/><path fill="#86aedc" d="M15 46.6L80.6 37.8L82.1 49.1L15 58.1Z"/></svg></template>
+<template id="mark"><svg aria-hidden="true" viewBox="0 0 96 96"><rect width="96" height="96" rx="10" fill="#2f5d8a"/><path fill="#fff" d="M15 14H77.4L80 33.4L68 35L65.6 25.5H40V70.5H66L68.4 60.6L81 62.4L78.2 82H15V70.5H24.5V25.5H15Z"/><path fill="#2f5d8a" d="M14 42.6L44 38.6V58.2L14 62.3Z"/><path fill="#ffc04d" d="M15 46.6L80.6 37.8L82.1 49.1L15 58.1Z"/></svg></template>
 
 <div class="art" id="small">
   <div class="brand"><span class="m"></span><span class="wordmark">Easement</span></div>
@@ -78,7 +82,7 @@
 </div>
 
 <div class="art cap-art" id="shot1" data-img="raw-pins"><h1>Pin sections from any city's code. <em>They wait in one drawer.</em></h1></div>
-<div class="art cap-art" id="shot2" data-img="raw-cite"><h1>The Cite button copies a clean citation, <em>and shows exactly what it copied.</em></h1></div>
+<div class="art cap-art" id="shot2" data-img="raw-cite"><h1>Press <span class="btn">Cite</span> for a clean citation.<br><em>See exactly what it copied.</em></h1></div>
 <div class="art cap-art" id="shot3" data-img="raw-excel"><h1>Zoning tables paste into a spreadsheet <em>with the columns lined up.</em></h1></div>
 <div class="art cap-art" id="shot4" data-img="raw-compare"><h1>Compare two cities' rules side by side, <em>word by word.</em></h1></div>
 

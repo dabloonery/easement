@@ -27,16 +27,16 @@ zoning and municipal codes and keeps losing track of which section said what.
 Pin a section and it goes in a drawer on the side of the page, grouped by city and code. It's still there when you
 switch tabs or open another city's code.
 
-The Cite button copies the section with its city, title and link, and shows you what it copied. Select some text
-first if you want a quote. You can pick plain, Bluebook-style or Markdown.
+Press "Cite" to copy the section with its city, title and link, and see what it copied. Select some text first if
+you want a quote. You can pick plain, Bluebook-style or Markdown.
 
-A Copy table button sits above every code table. Paste into Excel, Google Sheets or Numbers and the columns line up,
-even with merged cells and footnote markers. The same button can copy the table as Markdown or save a CSV.
+Press "Copy table" above any code table, then paste into Excel, Google Sheets or Numbers. The columns line up, even
+with merged cells and footnote markers. The same button can copy the table as Markdown or save a CSV.
 
-The Compare button puts two pinned sections next to each other and can mark the words that differ, for checking one
+Press "Compare" to put two pinned sections next to each other. It can mark the words that differ, for checking one
 city's rule against another's, or an old version against the current one.
 
-The Copy all button copies every pin, ready to paste into Word or Google Docs with the headings and tables kept. You
+Press "Copy all" to copy every pin, ready to paste into Word or Google Docs with the headings and tables kept. You
 can also save them as one Markdown file.
 
 Your pins stay in your browser. There's nothing to sign up for, and Easement doesn't send anything anywhere. It only
@@ -92,16 +92,16 @@ appears. Upload in this order:
 
 1. `1-pins.png`: the pins drawer with sections from two places, one opened to its table. "Pin sections from any
    city's code. They wait in one drawer."
-2. `2-cite.png`: a quoted passage and the Cite receipt. "The Cite button copies a clean
-   citation, and shows exactly what it copied."
-3. `3-copy-table.png`: a table after pressing Copy table, beside the same rows pasted into a plain spreadsheet (drawn
+2. `2-cite.png`: a quoted passage and the Cite receipt. "Press Cite for a clean citation.
+   See exactly what it copied." (Cite is drawn as a button.)
+3. `3-copy-table.png`: a table after pressing "Copy table", beside the same rows pasted into a plain spreadsheet (drawn
    from what Easement put on the clipboard). "Zoning tables paste into a spreadsheet with the columns lined up."
 4. `4-compare.png`: two places' accessory dwelling unit rules compared, differences marked. "Compare two cities'
    rules side by side, word by word."
 
 - **Small promo tile:** `store/promo-small.png` (440 × 280). **Marquee:** `store/promo-marquee.png` (1400 × 560;
   only needed to be featured).
-- **Store icon:** the manifest's `icons/icon-128.png` (a slab serif E with a line crossing it, on a blue tile, 96 px, with 16 px clear space around it; the dabloonery icon family).
+- **Store icon:** the manifest's `icons/icon-128.png` (a slab serif E with an amber line crossing it, on a blue tile, 96 px, with 16 px clear space around it; the dabloonery icon family).
 
 To redraw after an interface change: `deno task store-art` (or `scripts/store-art.sh --no-capture` to reframe the
 captures already in `store/screenshots/raw/`).
@@ -109,8 +109,8 @@ captures already in `store/screenshots/raw/`).
 ## Notes for the reviewer
 
 Easement needs no account or setup. Open any code on Municode, for example
-https://library.municode.com/tx/austin/codes/land_development_code, or any town's code on https://ecode360.com. Pin and Cite buttons appear next to each section heading, and a Copy table button above each table.
-Press Pin, then the Easement tab on the right edge (or Alt+Shift+P) opens the pins drawer. The toolbar icon opens a popup
+https://library.municode.com/tx/austin/codes/land_development_code, or any town's code on https://ecode360.com. "Pin" and "Cite" appear next to each section heading, and "Copy table" above each table.
+Press "Pin", then the Easement tab on the right edge (or Alt+Shift+P) opens the pins drawer. The toolbar icon opens a popup
 with recent pins. Easement makes no network requests at all.
 
 ## Before you submit
