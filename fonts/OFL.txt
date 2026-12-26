@@ -1,5 +1,6 @@
 Archivo: Copyright The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
 IBM Plex Mono and IBM Plex Serif: Copyright IBM Corp.
+Zilla Slab: Copyright 2017, The Mozilla Foundation (cut to the letters of the wordmark and renamed, easement-wordmark.woff2).
 All are licensed under the SIL Open Font License, Version 1.1. Full text below.
 
 PREAMBLE

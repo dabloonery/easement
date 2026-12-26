@@ -107,7 +107,9 @@
       if (!document.getElementById("mcw-find-style")) {
         const style = document.createElement("style");
         style.id = "mcw-find-style";
-        style.textContent = "::highlight(mcw-find){background-color:Mark;color:MarkText}";
+        // The amber of the mark's line, as in the drawer's results (styles/page.css). High contrast mode keeps the system's own.
+        style.textContent = "::highlight(mcw-find){background-color:#ffc04d;color:#1b1d21}" +
+          "@media (forced-colors:active){::highlight(mcw-find){background-color:Mark;color:MarkText}}";
         (document.head || document.documentElement).append(style);
       }
       const ranges = [];

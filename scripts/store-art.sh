@@ -24,6 +24,6 @@ shoot small 440 280 store/promo-small.png
 shoot marquee 1400 560 store/promo-marquee.png
 shoot shot1 1280 800 store/screenshots/1-pins.png
 shoot shot2 1280 800 store/screenshots/2-cite.png
-shoot shot3 1280 800 store/screenshots/3-copy-for-excel.png
+shoot shot3 1280 800 store/screenshots/3-copy-table.png
 shoot shot4 1280 800 store/screenshots/4-compare.png
 rm -rf "$TMP"

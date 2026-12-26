@@ -40,6 +40,7 @@
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-400-italic.woff2")}") format("woff2");font-weight:400;font-style:italic;font-display:swap}`,
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-600-normal.woff2")}") format("woff2");font-weight:600;font-display:swap}`,
       `@font-face{font-family:"MCW Plex Serif";src:url("${url("fonts/ibm-plex-serif-latin-700-normal.woff2")}") format("woff2");font-weight:700;font-display:swap}`,
+      `@font-face{font-family:"MCW Wordmark";src:url("${url("fonts/easement-wordmark.woff2")}") format("woff2");font-weight:700;font-display:swap}`,
     ].join("\n");
     (document.head || document.documentElement).append(style);
   }
@@ -391,7 +392,7 @@
     // Collapsed tab on the right edge.
     const tabCount = el(doc, "span", { class: "mcw-tab-count" });
     const tab = el(doc, "button", { type: "button", class: "mcw-tab", onclick: () => setOpen(true) },
-      el(doc, "span", { class: "mcw-tab-mark", text: "§" }), tabCount);
+      el(doc, "span", { class: "mcw-tab-mark", html: MCW.markSvg(20) }), tabCount);
 
     // Header: Compare, Settings, Close. Export lives in the footer; About at the bottom of Settings.
     const count = el(doc, "span", { class: "db-meta" });
