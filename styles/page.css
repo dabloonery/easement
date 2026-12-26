@@ -243,7 +243,8 @@
 .mcw-find-meta { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .mcw-hit-go .mcw-chev svg { transform: none; }
 .mcw-snippet { margin: 0; padding: 0 var(--space-3) 6px 34px; font: 400 12.5px/1.5 var(--font-serif); color: var(--ink-soft); overflow-wrap: anywhere; }
-.mcw-snippet mark { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
+/* A found word is the amber of the mark's line, here and on the page (content/main.js), in both themes: dark text on it is 10:1. */
+.mcw-snippet mark { background: #ffc04d; color: #1b1d21; border-radius: 2px; padding: 0 1px; }
 .mcw-snippet-more { font: 400 var(--text-xs)/1.4 var(--font-sans); color: var(--muted); }
 /* Pinned reads like the chip on the page: accent outline and filled ribbon, not a filled button. */
 .mcw-hit-actions .mcw-mini[aria-pressed="true"] { background: transparent; color: var(--accent); border-color: var(--accent); }
